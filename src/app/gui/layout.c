@@ -166,6 +166,10 @@ void layout_build(GtkApplication *app, AppData *data)
     gtk_box_pack_start(GTK_BOX(quick_row), left, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(quick_row), right, TRUE, TRUE, 0);
 
+    GtkWidget *auto_rotate = make_button("Auto rotate", "secondary-button",
+                                        G_CALLBACK(on_rotate_auto), data);
+    gtk_box_pack_start(GTK_BOX(rotate_card), auto_rotate, FALSE, FALSE, 0);
+
     gtk_box_pack_start(GTK_BOX(rotate_card),
                        make_label("Custom angle (degrees)", "field-label"),
                        FALSE, FALSE, 0);

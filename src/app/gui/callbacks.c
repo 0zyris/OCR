@@ -70,19 +70,19 @@ void on_load_image(GtkWidget *button, gpointer user_data)
     gtk_widget_destroy(dialog);
 }
 
-static void apply_rotated_surface(AppData *data, SDL_Surface *rotated)
+static gboolean apply_rotated_surface(AppData *data, SDL_Surface *rotated)
 {
     if (rotated == NULL)
     {
         show_status(data, "Rotation failed.");
         fprintf(stderr, "Rotation failed: %s\n", SDL_GetError());
-        return;
+        return FALSE;
     }
     if (!image_view_set_surface(data, rotated))
     {
         image_free(rotated);
         show_status(data, "Unable to display the rotated image.");
-        return;
+        return FALSE;
     }
     image_free(data->surface);
     data->surface = rotated;
@@ -90,6 +90,7 @@ static void apply_rotated_surface(AppData *data, SDL_Surface *rotated)
                                    rotated->w, rotated->h);
     show_status(data, status);
     g_free(status);
+    return TRUE;
 }
 
 void on_rotate_left(GtkWidget *button, gpointer user_data)
@@ -108,6 +109,23 @@ void on_rotate_right(GtkWidget *button, gpointer user_data)
     if (data->surface == NULL)
         return;
     apply_rotated_surface(data, rotate_image_90(data->surface, 1));
+}
+
+void on_rotate_auto(GtkWidget *button, gpointer user_data)
+{
+    (void)button;
+    AppData *data = user_data;
+    if (data->original_surface == NULL)
+        return;
+
+    double angle = detect_skew_angle(data->original_surface);
+    if (apply_rotated_surface(data, rotate_image(data->original_surface, angle)))
+    {
+        char *status = g_strdup_printf("Automatic rotation: %.2f degrees",
+                                       angle);
+        show_status(data, status);
+        g_free(status);
+    }
 }
 
 void on_rotate_custom(GtkWidget *button, gpointer user_data)

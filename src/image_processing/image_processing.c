@@ -174,13 +174,13 @@ SDL_Surface *rotate_image_90(const SDL_Surface *surface, int clockwise)
 
 
 
-SDL_Surface *rotate_image(const SDL_Surface *surface, int angle)
+SDL_Surface *rotate_image(const SDL_Surface *surface, double angle)
 {
-    if (surface == NULL ||
+    if (surface == NULL || !isfinite(angle) ||
         surface->format->format != SDL_PIXELFORMAT_RGB888)
         return NULL;
 
-    angle %= 360;
+    angle = fmod(angle, 360.0);
 
     // Exact rotations without quality loss.
     if (angle == 90 || angle == -270)
