@@ -1,6 +1,5 @@
 #include <math.h>
 #include <stdbool.h>
-#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,7 +21,7 @@ typedef struct
     int y;
 } Point;
 
-/* Uppercase bitmap models used only to score the reading orientation. */
+/* Bitmap templates for choosing among the four reading orientations. */
 static const unsigned char glyphs[][GLYPH_ROWS] = {
     {14, 17, 17, 31, 17, 17, 17}, /* A */
     {30, 17, 17, 30, 17, 17, 30}, /* B */
@@ -72,7 +71,7 @@ static int otsu_threshold(const size_t histogram[256], size_t total)
             continue;
 
         double difference = low_sum / low_count
-                          - (sum - low_sum) / high_count;
+                           - (sum - low_sum) / high_count;
         double score = (double)low_count * high_count
                      * difference * difference;
         if (score > best_score)
@@ -147,10 +146,11 @@ static void remove_isolated_ink(Uint8 *mask, int width, int height)
                 continue;
 
             int neighbours = 0;
-            for (int ny = y > 0 ? y - 1 : y; ny <= y + 1 && ny < height; ny++)
+            for (int ny = y > 0 ? y - 1 : y;
+                 ny <= y + 1 && ny < height; ny++)
             {
-                for (int nx = x > 0 ? x - 1 : x; nx <= x + 1 && nx < width;
-                     nx++)
+                for (int nx = x > 0 ? x - 1 : x;
+                     nx <= x + 1 && nx < width; nx++)
                 {
                     neighbours += mask[ny * width + nx] != 0;
                 }
@@ -286,10 +286,11 @@ static int take_component(Uint8 *mask, int width, int height, Point *points,
     for (int i = 0; i < length; i++)
     {
         Point p = points[i];
-        for (int y = p.y > 0 ? p.y - 1 : p.y; y <= p.y + 1 && y < height; y++)
+        for (int y = p.y > 0 ? p.y - 1 : p.y;
+             y <= p.y + 1 && y < height; y++)
         {
-            for (int x = p.x > 0 ? p.x - 1 : p.x; x <= p.x + 1 && x < width;
-                 x++)
+            for (int x = p.x > 0 ? p.x - 1 : p.x;
+                 x <= p.x + 1 && x < width; x++)
             {
                 if (mask[y * width + x] != 0)
                 {
@@ -388,10 +389,10 @@ static bool score_component(const Point *points, int count, int max_side,
 
         for (int k = 0; k < TURN_COUNT; k++)
         {
-            double gx = fmin(GLYPH_COLS - 1.0, fmax(0.0,
-                             x * GLYPH_COLS - 0.5));
-            double gy = fmin(GLYPH_ROWS - 1.0, fmax(0.0,
-                             y * GLYPH_ROWS - 0.5));
+            double gx = fmin(GLYPH_COLS - 1.0,
+                             fmax(0.0, x * GLYPH_COLS - 0.5));
+            double gy = fmin(GLYPH_ROWS - 1.0,
+                             fmax(0.0, y * GLYPH_ROWS - 0.5));
             int col = (int)gx;
             int row = (int)gy;
             int next_col = col + (col + 1 < GLYPH_COLS);
@@ -462,7 +463,6 @@ static int reading_orientation(Uint8 *mask, int width, int height,
             second = fmax(second, scores[k]);
     }
 
-    /* Leave the coarse orientation alone when the evidence is weak. */
     if (scores[best] < 0.54 * glyph_count
         || scores[best] - second < 0.014 * glyph_count)
         return 0;
@@ -491,3 +491,4 @@ double detect_skew_angle(SDL_Surface *surface)
         angle -= 360.0;
     return angle;
 }
+

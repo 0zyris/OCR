@@ -119,7 +119,8 @@ void on_rotate_auto(GtkWidget *button, gpointer user_data)
         return;
 
     double angle = detect_skew_angle(data->original_surface);
-    if (apply_rotated_surface(data, rotate_image(data->original_surface, angle)))
+    SDL_Surface *rotated = rotate_image(data->original_surface, angle);
+    if (apply_rotated_surface(data, rotated))
     {
         char *status = g_strdup_printf("Automatic rotation: %.2f degrees",
                                        angle);
