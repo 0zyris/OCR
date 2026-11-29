@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <math.h>
 #include "image_processing.h"
+#include <stdlib.h>
 
 SDL_Surface *image_load(const char *path)
 {
@@ -307,72 +308,145 @@ SDL_Surface *rotate_image(const SDL_Surface *surface, int angle)
 }
 
 
-// Calculate Otsu's threshold
-static int calculate_otsu_threshold(SDL_Surface *surface) {
-    Uint32 *pixels = (Uint32 *)surface->pixels;
-    int pixel_count = surface->w * surface->h;
-    SDL_PixelFormat *format = surface->format;
-    Uint8 r, g, b;
-    int histogram[256] = {0};
+// Binarisation adaptative de Sauvola av paramètres auto-ajustés
+void binarize_image(SDL_Surface *surface)
+{
+    if (surface == NULL || surface->format->format != SDL_PIXELFORMAT_RGB888)
+        return;
 
-    // 1. Create the histogram of gray levels
-    for (int i = 0; i < pixel_count; i++) {
-        SDL_GetRGB(pixels[i], format, &r, &g, &b);
-        Uint8 luminance = 0.3 * r + 0.59 * g + 0.11 * b;
-        histogram[luminance]++;
+    if (SDL_MUSTLOCK(surface) && SDL_LockSurface(surface) != 0)
+        return;
+
+    int w = surface->w;
+    int h = surface->h;
+    int stride = w + 1;
+
+    double *integral = calloc((size_t)(w + 1) * (size_t)(h + 1), sizeof(double));
+    double *integral_sq = calloc((size_t)(w + 1) * (size_t)(h + 1), sizeof(double));
+    if (integral == NULL || integral_sq == NULL)
+    {
+        free(integral);
+        free(integral_sq);
+        if (SDL_MUSTLOCK(surface))
+            SDL_UnlockSurface(surface);
+        return;
     }
 
-    // 2. Otsu's Method
-    int total = pixel_count;
-    float sum = 0;
-    for (int i = 0; i < 256; i++) sum += i * histogram[i];
+    // 1. Construction des images intégrales
+    for (int y = 0; y < h; y++)
+    {
+        const Uint32 *row = (const Uint32 *)((const Uint8 *)surface->pixels + y * surface->pitch);
+        double row_sum = 0.0;
+        double row_sum_sq = 0.0;
 
-    float sumB = 0;
-    int wB = 0, wF = 0;
-    float varMax = 0;
-    int threshold = 0;
+        for (int x = 0; x < w; x++)
+        {
+            Uint8 r, g, b;
+            SDL_GetRGB(row[x], surface->format, &r, &g, &b);
+            double gray = 0.299 * r + 0.587 * g + 0.114 * b;
 
-    for (int i = 0; i < 256; i++) {
-        wB += histogram[i];
-        if (wB == 0) continue;
-        wF = total - wB;
-        if (wF == 0) break;
+            row_sum += gray;
+            row_sum_sq += gray * gray;
 
-        sumB += (float)(i * histogram[i]);
-        float mB = sumB / wB;
-        float mF = (sum - sumB) / wF;
-
-        float varBetween = (float)wB * (float)wF * (mB - mF) * (mB - mF);
-        if (varBetween > varMax) {
-            varMax = varBetween;
-            threshold = i;
-        }
-    }
-    return threshold;
-}
-
-// Binarization function
-void binarize_image(SDL_Surface *surface) {
-    if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
-
-    int threshold = calculate_otsu_threshold(surface);
-    
-    Uint32 *pixels = (Uint32 *)surface->pixels;
-    int pixel_count = surface->w * surface->h;
-    SDL_PixelFormat *format = surface->format;
-    Uint8 r, g, b;
-
-    for (int i = 0; i < pixel_count; i++) {
-        SDL_GetRGB(pixels[i], format, &r, &g, &b);
-        Uint8 luminance = 0.3 * r + 0.59 * g + 0.11 * b;
-        
-        // If darker than the dynamic threshold, set to black
-        if (luminance < threshold) {
-            pixels[i] = SDL_MapRGB(format, 0, 0, 0);
-        } else {
-            pixels[i] = SDL_MapRGB(format, 255, 255, 255);
+            int idx = (y + 1) * stride + (x + 1);
+            int up = y * stride + (x + 1);
+            integral[idx] = integral[up] + row_sum;
+            integral_sq[idx] = integral_sq[up] + row_sum_sq;
         }
     }
 
-    if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
+    // 2. Taille de fenêtre automatique (~2% de la plus petite dimension, bornée [10, 35])
+    int min_dim = (w < h) ? w : h;
+    int half_win = (int)(min_dim * 0.02);
+    if (half_win < 10)
+        half_win = 10;
+    else if (half_win > 35)
+        half_win = 35;
+
+    // 3. Calcul automatique de R = max_stddev sur l'image (contraste maximal de l'image)
+    double max_stddev = 0.0;
+    for (int y = 0; y < h; y++)
+    {
+        int y1 = (y - half_win < 0) ? 0 : y - half_win;
+        int y2 = (y + half_win >= h) ? h - 1 : y + half_win;
+
+        for (int x = 0; x < w; x++)
+        {
+            int x1 = (x - half_win < 0) ? 0 : x - half_win;
+            int x2 = (x + half_win >= w) ? w - 1 : x + half_win;
+
+            int count = (x2 - x1 + 1) * (y2 - y1 + 1);
+            double sum = integral[(y2 + 1) * stride + (x2 + 1)]
+                       - integral[y1 * stride + (x2 + 1)]
+                       - integral[(y2 + 1) * stride + x1]
+                       + integral[y1 * stride + x1];
+            double sum_sq = integral_sq[(y2 + 1) * stride + (x2 + 1)]
+                          - integral_sq[y1 * stride + (x2 + 1)]
+                          - integral_sq[(y2 + 1) * stride + x1]
+                          + integral_sq[y1 * stride + x1];
+
+            double mean = sum / count;
+            double var = (sum_sq / count) - (mean * mean);
+            if (var > 0.0)
+            {
+                double s = sqrt(var);
+                if (s > max_stddev)
+                    max_stddev = s;
+            }
+        }
+    }
+
+    // Sécurité si l'image est totalement uniforme
+    double R = (max_stddev > 1.0) ? max_stddev : 128.0;
+
+    // 4. Modulation automatique de k entre 0.25 (faible contraste) et 0.42 (fort contraste)
+    double contrast_ratio = R / 128.0;
+    if (contrast_ratio > 1.0)
+        contrast_ratio = 1.0;
+    double k = 0.25 + 0.17 * contrast_ratio;
+
+    Uint32 black = SDL_MapRGB(surface->format, 0, 0, 0);
+    Uint32 white = SDL_MapRGB(surface->format, 255, 255, 255);
+
+    // 5. Binarisation
+    for (int y = 0; y < h; y++)
+    {
+        Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels + y * surface->pitch);
+        int y1 = (y - half_win < 0) ? 0 : y - half_win;
+        int y2 = (y + half_win >= h) ? h - 1 : y + half_win;
+
+        for (int x = 0; x < w; x++)
+        {
+            int x1 = (x - half_win < 0) ? 0 : x - half_win;
+            int x2 = (x + half_win >= w) ? w - 1 : x + half_win;
+
+            int count = (x2 - x1 + 1) * (y2 - y1 + 1);
+            double sum = integral[(y2 + 1) * stride + (x2 + 1)]
+                       - integral[y1 * stride + (x2 + 1)]
+                       - integral[(y2 + 1) * stride + x1]
+                       + integral[y1 * stride + x1];
+            double sum_sq = integral_sq[(y2 + 1) * stride + (x2 + 1)]
+                          - integral_sq[y1 * stride + (x2 + 1)]
+                          - integral_sq[(y2 + 1) * stride + x1]
+                          + integral_sq[y1 * stride + x1];
+
+            double mean = sum / count;
+            double var = (sum_sq / count) - (mean * mean);
+            double stddev = (var > 0.0) ? sqrt(var) : 0.0;
+
+            double threshold = mean * (1.0 + k * ((stddev / R) - 1.0));
+
+            Uint8 r, g, b;
+            SDL_GetRGB(row[x], surface->format, &r, &g, &b);
+            double gray = 0.299 * r + 0.587 * g + 0.114 * b;
+
+            row[x] = (gray < threshold) ? black : white;
+        }
+    }
+
+    free(integral);
+    free(integral_sq);
+
+    if (SDL_MUSTLOCK(surface))
+        SDL_UnlockSurface(surface);
 }

@@ -49,7 +49,7 @@ all: learn main
 learn: $(LEARN_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
-cutting: $(CUTTING_OBJ) $(IMGPROC_SRC)
+cutting: $(CUTTING_OBJ) $(IMGPROC_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 main: $(APP_OBJ) $(CUTTING_OBJ) $(IMGPROC_OBJ)
