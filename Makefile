@@ -1,6 +1,6 @@
 CC = gcc
 
-CFLAGS = -Wall -Wextra -Werror -Iinclude -g -O0 \
+CFLAGS = -Wall -Wextra -Werror -Iinclude -g -O0 -fopenmp \
 	`pkg-config --cflags sdl2 SDL2_image`
 
 LDLIBS = `pkg-config --libs sdl2 SDL2_image`
@@ -8,7 +8,7 @@ LDLIBS = `pkg-config --libs sdl2 SDL2_image`
 APP_PKGS = gtk+-3.0 sdl2 SDL2_image
 APP_CFLAGS = $(shell pkg-config --cflags $(APP_PKGS)) \
     -Wall -Wextra -Werror -std=c11 -g -Iinclude
-APP_LDLIBS = $(shell pkg-config --libs $(APP_PKGS)) -lm
+APP_LDLIBS = $(shell pkg-config --libs $(APP_PKGS)) -lm -fopenmp
 
 
 CUTTING_SRC = \
@@ -25,29 +25,42 @@ LEARN_SRC = \
 	src/network/test.c \
 	src/network/matrix.c
 
+TRAIN_SRC = \
+	src/network/training.c \
+	src/network/learn.c \
+	src/network/matrix.c
+
 APP_SRC = \
 	src/app/main_app.c \
 	src/app/gui/app.c \
 	src/app/gui/layout.c \
 	src/app/gui/callbacks.c \
 	src/app/gui/image_view.c \
-	src/app/image/image.c
+	src/app/image/image.c \
+	src/network/learn.c \
+	src/network/matrix.c \
+	src/network/predict.c \
+	src/network/resolution.c
 
 IMGPROC_SRC = src/image_processing/image_processing.c
 
 CUTTING_OBJ = $(CUTTING_SRC:src/%.c=obj/%.o)
 SOLVER_OBJ  = $(SOLVER_SRC:src/%.c=obj/%.o)
 LEARN_OBJ   = $(LEARN_SRC:src/%.c=obj/%.o)
+TRAIN_OBJ     = $(TRAIN_SRC:src/%.c=obj/%.o)
 APP_OBJ     = $(APP_SRC:src/%.c=obj/%.o)
 
 
-all: learn main
+all: learn main training
 
 #solver: $(SOLVER_OBJ)
 #	$(CC) $(CFLAGS) -o $@ $^
 
 learn: $(LEARN_OBJ)
-	$(CC) $(CFLAGS) -o $@ $^ -lm
+	$(CC) $(CFLAGS) -o $@ $^ -lm -fopenmp
+
+training: $(TRAIN_SRC)
+	$(CC) -Wall -Wextra -O3 -fopenmp -Iinclude -o $@ $^ -lm
 
 cutting: $(CUTTING_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -67,7 +80,7 @@ obj/%.o: src/%.c
 
 
 clean:
-	rm -f learn cutting main
+	rm -f learn cutting main training
 	rm -rf obj
 	rm -f image/image_storage/*.png
 	rm -f image/image_storage/grid/*.png
