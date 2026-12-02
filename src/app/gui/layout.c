@@ -189,15 +189,15 @@ void layout_build(GtkApplication *app, AppData *data)
                            "0° restores the loaded image", "small-hint"),
                        FALSE, FALSE, 0);
 
-    // Lancement de l'OCR
+    // Start OCR
     GtkWidget *ocr_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     add_class(ocr_card, "tool-card");
     gtk_box_pack_start(GTK_BOX(side), ocr_card, FALSE, FALSE, 0);
 
     gtk_box_pack_start(GTK_BOX(ocr_card),
                     make_label("TRAITEMENT", "eyebrow"), FALSE, FALSE, 0);
-                    
-    // On relie le bouton à la fonction on_start_ocr créée dans callbacks.c
+
+    // Connect the button to on_start_ocr defined in callbacks.c
     GtkWidget *ocr_button = make_button(
         "Lancer l'OCR",
         "primary-button",
@@ -207,7 +207,7 @@ void layout_build(GtkApplication *app, AppData *data)
 
     gtk_box_pack_start(GTK_BOX(ocr_card),
                     make_label(
-                        "Binarisation, segmentation et découpage",
+                        "Binarization, segmentation and cutting",
                         "small-hint"),
                     FALSE, FALSE, 0);
 

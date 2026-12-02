@@ -78,7 +78,7 @@ double cost(Matrix *A, Matrix *y){
     Matrix *log_A1 = fct_matrix(A1,log);
     Matrix *Y1Multlog_A1 = mult_by_ele_matrix(y1,log_A1);
     Matrix *costs = add_matrix(YMultlog_A,Y1Multlog_A1);
- 
+
     for (int i = 0; i < costs->rows; i++){
         for (int j = 0; j < costs->cols; j++){
             sum = sum + costs->data[i*costs->cols +j];
@@ -91,7 +91,7 @@ double cost(Matrix *A, Matrix *y){
     free_matrix(log_A1);
     free_matrix(Y1Multlog_A1);
     free_matrix(costs);
- 
+
     return sum * (-1.0/A->rows);
 }
 
@@ -146,7 +146,7 @@ Gradients *backward(Network *network, ForwardCache *cache,
 }
 
 void apply_update(Matrix **param, Matrix *grad, double lr){
-    //Update the gradient-based weights of the neurons 
+    //Update the gradient-based weights of the neurons
     //according to a factor lr (learning rate)
     Matrix *scaled  = scalar_mult_matrix(grad, lr);
     Matrix *updated = sub_matrix(*param, scaled);

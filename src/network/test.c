@@ -38,7 +38,7 @@ int main(void){
 
     //Test
     ForwardCache *final = forward(net, X);
-    printf("Résultats :\n");
+    printf("Results:\n");
     for (int i = 0; i < 4; i++){
         printf("(%.0f, %.0f) -> attendu %.0f, obtenu %.3f\n",
                X->data[i*2], X->data[i*2 + 1], y->data[i], final->a2->data[i]);

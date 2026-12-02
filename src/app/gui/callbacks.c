@@ -161,27 +161,42 @@ void on_angle_insert_text(GtkEditable *editable, const gchar *text,
     g_string_free(result, TRUE);
 }
 
-void on_start_ocr(GtkWidget *button, gpointer user_data)
-{
+void on_start_ocr(GtkWidget *button, gpointer user_data) {
     (void)button;
     AppData *data = user_data;
-    
+
     if (!(data->surface)){
-        show_status(data, "Aucune image à traiter.");
+        show_status(data, "No image to process.");
         return;
     }
-    
-    // Sauvegarde de l'image pivotée/prétraitée dans un fichier temporaire
+
+    // Save the rotated/preprocessed image to a temporary file
     const char *temp_file = "image/image_storage/temp_processing.png";
     if (IMG_SavePNG(data->surface, temp_file) != 0){
-        show_status(data, "Erreur lors de la création du fichier temporaire.");
+        show_status(data, "Error creating temporary file.");
         return;
     }
-    
-    show_status(data, "OCR en cours : Binarisation et découpage...");
-    
-    // Lancement du pipeline sur l'image modifiée
+
+    show_status(data, "Running OCR: binarization and segmentation...");
+
+    // Run the pipeline on the processed image
     run_image_pipeline(temp_file);
-    
-    show_status(data, "OCR terminé ! Lettres extraites dans image_storage.");
+
+    // Display the solved image in the UI
+    SDL_Surface *solved = image_load("image/image_storage/output_solved.png");
+    if (solved != NULL){
+        SDL_Surface *shown = SDL_ConvertSurfaceFormat(
+            solved, SDL_PIXELFORMAT_RGB888, 0);
+        image_free(solved);
+        if (shown != NULL && image_view_set_surface(data, shown)){
+            image_free(data->surface);
+            data->surface = shown;
+            show_status(data, "OCR and solving completed!");
+        } else {
+            image_free(shown);
+            show_status(data, "OCR done, failed to display result.");
+        }
+    } else {
+        show_status(data, "OCR done (no solved image generated).");
+    }
 }

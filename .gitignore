@@ -10,6 +10,7 @@ solver
 main
 learn
 cutting
+training
 
 # VS Code local settings
 .vscode/

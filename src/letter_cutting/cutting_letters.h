@@ -16,5 +16,6 @@ struct head_surface *segment_word_list(SDL_Surface *surface, int xmin,
 struct head_surface *segment_grid_letters_with_histogram(SDL_Surface *surface,
     int xmin, int xmax, int ymin, int ymax, int* vert_hist, int* horiz_hist);
 void save_surface(struct head_surface *head, int grid);
+void surface_to_pixels(SDL_Surface *surface, double *pixels);
 
 #endif // CUTTING_LETTERS_H

@@ -22,7 +22,7 @@ void compute_horizontal_histogram(SDL_Surface *surface, int *histogram) {
             // The 1D index corresponding to the 2D coordinates (x, y)
             int index = y * surface->w + x;
             SDL_GetRGB(pixels[index], format, &r, &g, &b);
-            
+
             // Since the image is binarized
             // -> we're just checking if the pixel is black
             if (r == 0) {
@@ -51,7 +51,7 @@ void compute_vertical_histogram(SDL_Surface *surface, int *histogram) {
         for (int y = 0; y < surface->h; y++) {
             int index = y * surface->w + x;
             SDL_GetRGB(pixels[index], format, &r, &g, &b);
-            
+
             if (r == 0) {
                 histogram[x]++;
             }
@@ -77,7 +77,7 @@ void draw_rectangle(SDL_Surface *surface, int x_min, int x_max, int y_min,
             pixels[y * surface->w + x_max] = color;
         }
     }
-    
+
     for (int x = x_min; x <= x_max; x++) {
         if (x < 0 || x >= surface->w) continue;
         if (y_min >= 0 && y_min < surface->h) {
@@ -87,7 +87,7 @@ void draw_rectangle(SDL_Surface *surface, int x_min, int x_max, int y_min,
             pixels[y_max * surface->w + x] = color;
         }
     }
-    
+
     if (SDL_MUSTLOCK(surface)) SDL_UnlockSurface(surface);
 }
 
@@ -120,7 +120,10 @@ void find_layout_and_blocks(int *vert_hist, int width, int *horiz_hist,
             if (cur_y_len == 0) cur_y_start = y;
             cur_y_len++;
         } else {
-            if (cur_y_len > max_y_width) { max_y_width = cur_y_len; max_y_start = cur_y_start; }
+            if (cur_y_len > max_y_width) {
+                max_y_width = cur_y_len;
+                max_y_start = cur_y_start;
+            }
             cur_y_len = 0;
         }
     }

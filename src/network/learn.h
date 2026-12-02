@@ -35,7 +35,8 @@ Matrix *sigmoid(Matrix *z);
 ForwardCache *forward(Network *network, Matrix *X);
 Matrix *sigmoid_derivative(Matrix *A);
 double cost(Matrix *A, Matrix *y);
-Gradients *backward(Network *network, ForwardCache *cache, Matrix *X, Matrix *y);
+Gradients *backward(Network *network, ForwardCache *cache,
+                    Matrix *X, Matrix *y);
 void apply_update(Matrix **param, Matrix *grad, double lr);
 void update_weights(Network *network, Gradients *grads, double lr);
 

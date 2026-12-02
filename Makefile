@@ -64,7 +64,7 @@ training: $(TRAIN_SRC)
 cutting: $(CUTTING_OBJ) $(IMGPROC_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
-main: $(APP_OBJ) $(CUTTING_OBJ) $(IMGPROC_OBJ)
+main: $(APP_OBJ) $(CUTTING_OBJ) $(IMGPROC_OBJ) $(SOLVER_OBJ)
 	$(CC) -o $@ $^ $(APP_LDLIBS)
 
 

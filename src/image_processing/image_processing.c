@@ -308,7 +308,7 @@ SDL_Surface *rotate_image(const SDL_Surface *surface, int angle)
 }
 
 
-// Binarisation adaptative de Sauvola av paramètres auto-ajustés
+// Adaptive Sauvola binarization with auto-tuned parameters
 void binarize_image(SDL_Surface *surface)
 {
     if (surface == NULL || surface->format->format != SDL_PIXELFORMAT_RGB888)
@@ -321,8 +321,9 @@ void binarize_image(SDL_Surface *surface)
     int h = surface->h;
     int stride = w + 1;
 
-    double *integral = calloc((size_t)(w + 1) * (size_t)(h + 1), sizeof(double));
-    double *integral_sq = calloc((size_t)(w + 1) * (size_t)(h + 1), sizeof(double));
+    size_t n = (size_t)(w + 1) * (size_t)(h + 1);
+    double *integral = calloc(n, sizeof(double));
+    double *integral_sq = calloc(n, sizeof(double));
     if (integral == NULL || integral_sq == NULL)
     {
         free(integral);
@@ -332,10 +333,11 @@ void binarize_image(SDL_Surface *surface)
         return;
     }
 
-    // 1. Construction des images intégrales
+    // 1. Build integral images
     for (int y = 0; y < h; y++)
     {
-        const Uint32 *row = (const Uint32 *)((const Uint8 *)surface->pixels + y * surface->pitch);
+        const Uint32 *row = (const Uint32 *)((const Uint8 *)surface->pixels
+                                             + y * surface->pitch);
         double row_sum = 0.0;
         double row_sum_sq = 0.0;
 
@@ -355,15 +357,15 @@ void binarize_image(SDL_Surface *surface)
         }
     }
 
-    // 2. Taille de fenêtre automatique (~2% de la plus petite dimension, bornée [10, 35])
-    int min_dim = (w < h) ? w : h;
+    // 2. Auto window size (~2% of min dimension, clamped to [10, 35])
+    int min_dim = w < h ? w : h;
     int half_win = (int)(min_dim * 0.02);
     if (half_win < 10)
         half_win = 10;
     else if (half_win > 35)
         half_win = 35;
 
-    // 3. Calcul automatique de R = max_stddev sur l'image (contraste maximal de l'image)
+    // 3. Auto-compute R = max_stddev across the image (max contrast)
     double max_stddev = 0.0;
     for (int y = 0; y < h; y++)
     {
@@ -396,10 +398,10 @@ void binarize_image(SDL_Surface *surface)
         }
     }
 
-    // Sécurité si l'image est totalement uniforme
+    // Safety check if the image is completely uniform
     double R = (max_stddev > 1.0) ? max_stddev : 128.0;
 
-    // 4. Modulation automatique de k entre 0.25 (faible contraste) et 0.42 (fort contraste)
+    // 4. Auto-modulate k between 0.25 (low contrast) and 0.42 (high)
     double contrast_ratio = R / 128.0;
     if (contrast_ratio > 1.0)
         contrast_ratio = 1.0;
