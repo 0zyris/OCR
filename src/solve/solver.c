@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 void free_grid(Grid *grid){
 //destroys the grid 
@@ -42,6 +43,8 @@ void print_grid(Grid *G){
 Grid *get_grid(char* filename){
 //Loads a grid of letters from a file
     FILE *file = fopen(filename,"r");
+    if (!file)
+        return NULL;
 
     char* line = NULL;
     size_t len = 0;
@@ -76,6 +79,7 @@ Grid *get_grid(char* filename){
     }
 
     free(line);
+    fclose(file);
     return grid;
 }
 int find_word(const Grid *g, const char *word,
@@ -102,10 +106,10 @@ int find_word(const Grid *g, const char *word,
                     }
 
                     int k = 0;
-                    char current = g->cells[(r + dr*k) * cols + (c + dc*k)];
-                    while (k < len && word[k] - current == 32){
-                        k++;
-                        current = g->cells[(r + dr*k) * cols + (c + dc*k)];
+                    for (; k < len; k++){ // Boucle sans CASSE
+                        char current = g->cells[(r + dr * k) * cols + (c + dc * k)];
+                        if (toupper((unsigned char)word[k]) != toupper((unsigned char)current))
+                            break;
                     }
 
                     if (k == len){

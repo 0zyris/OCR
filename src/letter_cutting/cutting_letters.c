@@ -2,6 +2,7 @@
 #include "layout.h"
 #include "cutting_letters.h"
 #include "cutting_tools.h"
+#include <SDL2/SDL_image.h>
 
 // Tighten a frame around the black pixels it contains
 void crop_box(SDL_Surface *surface, int *xmin, int *xmax, int *ymin,
@@ -164,6 +165,90 @@ void bfs_component(SDL_Surface *surface,int start_x,int start_y, char *visited,
     free(queue);
 }
 
+// Ajoute une sous-boîte comme lettre (avec recadrage et dessin du rectangle)
+static int add_letter_box(SDL_Surface *surface,
+                          struct letters_surface **head_letters,
+                          int xmin, int xmax, int ymin, int ymax, int grid)
+{
+    crop_box(surface, &xmin, &xmax, &ymin, &ymax);
+    int w = xmax - xmin + 1;
+    int h = ymax - ymin + 1;
+    if (w <= 0 || h <= 0 || w * h < 20)
+        return 1;
+
+    SDL_Surface *subsurface = create_letter_surface(surface, xmin, ymin, w, h);
+    if (!subsurface)
+        return 1;
+
+    struct letters_surface *new_letter = initialize_letters_surface(subsurface);
+    if (!new_letter)
+    {
+        SDL_FreeSurface(subsurface);
+        return 0;
+    }
+
+    insert_letters_surface(head_letters, new_letter);
+    if (grid)
+        draw_rectangle(surface, xmin, xmax, ymin, ymax, 128, 128, 0);
+    else
+        draw_rectangle(surface, xmin, xmax, ymin, ymax, 128, 0, 128);
+    return 1;
+}
+
+// Redécoupe une composante trop large (lettres collées par 1 ou 2 pixels)
+static int split_and_add_component(SDL_Surface *surface,
+                                   struct letters_surface **head_letters,
+                                   int lxmin, int lxmax, int lymin, int lymax,
+                                   int grid)
+{
+    int lw = lxmax - lxmin + 1;
+    int lh = lymax - lymin + 1;
+
+    // Si le bloc a une largeur normale (même pour un M ou W), on ne coupe pas
+    if (lw <= (int)(lh * 1.10))
+        return add_letter_box(surface, head_letters, lxmin, lxmax, lymin, lymax, grid);
+
+    int *col_counts = calloc((size_t)lw, sizeof(int));
+    if (!col_counts)
+        return 0;
+
+    for (int x = lxmin; x <= lxmax; x++)
+    {
+        int count = 0;
+        for (int y = lymin; y <= lymax; y++)
+        {
+            if (is_black(surface, x, y))
+                count++;
+        }
+        col_counts[x - lxmin] = count;
+    }
+
+    int min_letter_w = (lh / 3 > 3) ? (lh / 3) : 3;
+    int cur_start = lxmin;
+
+    for (int x = lxmin + min_letter_w; x <= lxmax - min_letter_w; x++)
+    {
+        // 0, 1 ou 2 pixels noirs dans la colonne (pont entre deux lettres)
+        if (col_counts[x - lxmin] <= 3 && (x - cur_start) >= min_letter_w)
+        {
+            if (!add_letter_box(surface, head_letters, cur_start, x - 1, lymin, lymax, grid))
+            {
+                free(col_counts);
+                return 0;
+            }
+            // Avancer jusqu'à la fin
+            while (x < lxmax - min_letter_w && col_counts[x - lxmin] <= 3)
+                x++;
+            cur_start = x;
+        }
+    }
+
+    // Dernière lettre du bloc
+    int ok = add_letter_box(surface, head_letters, cur_start, lxmax, lymin, lymax, grid);
+    free(col_counts);
+    return ok;
+}
+
 // Isolate the letters from the grid and frame them in purple
 // as closely as possible.
 struct letters_surface *segment_letters(SDL_Surface *surface, int xmin,
@@ -187,25 +272,14 @@ struct letters_surface *segment_letters(SDL_Surface *surface, int xmin,
             int area = (lxmax - lxmin + 1)*(lymax - lymin + 1);
             if (area < 20)
                 continue;
-            SDL_Surface *subsurface = create_letter_surface(surface, lxmin,
-                    lymin, lxmax - lxmin + 1, lymax - lymin + 1);
-            if (!subsurface)
-                continue;
-            struct letters_surface *new_letter =
-                initialize_letters_surface(subsurface);
-            if (!new_letter) {
-                SDL_FreeSurface(subsurface);
+            if (!split_and_add_component(surface, &head_letters,
+                                         lxmin, lxmax, lymin, lymax, grid))
+            {
+                free_letters_surface(head_letters);
                 free(visited);
                 if (SDL_MUSTLOCK(surface))
                     SDL_UnlockSurface(surface);
                 return NULL;
-            }
-            insert_letters_surface(&head_letters, new_letter);
-            if (grid) {
-                draw_rectangle(surface,lxmin,lxmax,lymin,lymax,128,128,0);
-            }
-            else {
-                draw_rectangle(surface,lxmin,lxmax,lymin,lymax,128,0,128);
             }
         }
     }
@@ -438,14 +512,14 @@ void save_surface(struct head_surface *head, int grid) {
         struct letters_surface *letters = temp->head;
         while(letters) {
             char path[100];
-            if(grid) {
-                snprintf(path, sizeof(path), 
+            if (grid){
+                snprintf(path, sizeof(path),
                     "image/image_storage/grid/grid%d_%d.png", row, col);
-                SDL_SaveBMP(letters->surface, path);
+                IMG_SavePNG(letters->surface, path);
             } else {
-                snprintf(path, sizeof(path), 
+                snprintf(path, sizeof(path),
                     "image/image_storage/word/word%d_%d.png", row, col);
-                SDL_SaveBMP(letters->surface, path);
+                IMG_SavePNG(letters->surface, path);
             }
             
             col++;
