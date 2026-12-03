@@ -51,6 +51,8 @@ void on_load_image(GtkWidget *button, gpointer user_data)
                 image_free(data->original_surface);
                 data->original_surface = original;
                 data->surface = shown;
+                data->ocr_done = FALSE;
+                gtk_widget_set_sensitive(data->save_button, FALSE);
                 gtk_spin_button_set_value(
                     GTK_SPIN_BUTTON(data->angle_spin), 0);
                 char *status = g_strdup_printf("Image loaded · %d × %d px",
@@ -86,6 +88,8 @@ static void apply_rotated_surface(AppData *data, SDL_Surface *rotated)
     }
     image_free(data->surface);
     data->surface = rotated;
+    data->ocr_done = FALSE;
+    gtk_widget_set_sensitive(data->save_button, FALSE);
     char *status = g_strdup_printf("Preview · %d × %d px",
                                    rotated->w, rotated->h);
     show_status(data, status);
@@ -192,6 +196,8 @@ void on_start_ocr(GtkWidget *button, gpointer user_data) {
             image_free(data->surface);
             data->surface = shown;
             show_status(data, "OCR and solving completed!");
+            data->ocr_done = TRUE;
+            gtk_widget_set_sensitive(data->save_button, TRUE);
         } else {
             image_free(shown);
             show_status(data, "OCR done, failed to display result.");
@@ -199,4 +205,40 @@ void on_start_ocr(GtkWidget *button, gpointer user_data) {
     } else {
         show_status(data, "OCR done (no solved image generated).");
     }
+}
+
+void on_save_image(GtkWidget *button, gpointer user_data) {
+    AppData *data = user_data;
+
+    if (!(data->surface) || !(data->ocr_done)){
+        show_status(data, "Run OCR before saving the image.");
+        return;
+    }
+
+    GtkWidget *top = gtk_widget_get_toplevel(button);
+    GtkWindow *parent = GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL;
+    GtkWidget *dialog = gtk_file_chooser_dialog_new(
+        "Save Image", parent, GTK_FILE_CHOOSER_ACTION_SAVE,
+        "_Cancel", GTK_RESPONSE_CANCEL,
+        "_Save", GTK_RESPONSE_ACCEPT, NULL);
+
+    GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+    gtk_file_chooser_set_current_name(chooser, "solved_grid.png");
+
+    GtkFileFilter *filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, "PNG images (*.png)");
+    gtk_file_filter_add_pattern(filter, "*.png");
+    gtk_file_chooser_add_filter(chooser, filter);
+
+    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT){
+        char *filename = gtk_file_chooser_get_filename(chooser);
+        if (IMG_SavePNG(data->surface, filename) == 0)
+            show_status(data, "Image saved successfully.");
+        else
+            show_status(data, "Error saving image.");
+        g_free(filename);
+    }
+
+    gtk_widget_destroy(dialog);
 }
