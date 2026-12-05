@@ -407,7 +407,8 @@ void binarize_image(SDL_Surface *surface)
     // 5. Binarization
     for (int y = 0; y < h; y++)
     {
-        Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels + y * surface->pitch);
+        Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels
+                              + y * surface->pitch);
         int y1 = (y - half_win < 0) ? 0 : y - half_win;
         int y2 = (y + half_win >= h) ? h - 1 : y + half_win;
 
