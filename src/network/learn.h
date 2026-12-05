@@ -33,13 +33,18 @@ Matrix *linear_forward(Matrix *X, Matrix *W, Matrix *b);
 Matrix *sigmoid(Matrix *z);
 
 ForwardCache *forward(Network *network, Matrix *X);
-Matrix *sigmoid_derive(Matrix *a);
+Matrix *sigmoid_derivative(Matrix *A);
 double cost(Matrix *A, Matrix *y);
-Gradients *backward(Network *network, ForwardCache *cache, Matrix *X, Matrix *y);
+Gradients *backward(Network *network, ForwardCache *cache,
+                    Matrix *X, Matrix *y);
 void apply_update(Matrix **param, Matrix *grad, double lr);
 void update_weights(Network *network, Gradients *grads, double lr);
 
 void free_cache(ForwardCache *c);
 void free_gradients(Gradients *g);
 void free_network(Network *n);
+
+Matrix *softmax(Matrix *Z);
+ForwardCache *forward_softmax(Network *network, Matrix *X);
+double cost_softmax(Matrix *A, Matrix *y);
 #endif

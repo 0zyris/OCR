@@ -49,6 +49,8 @@ static void load_image_preview(AppData *data, const char *filename)
 
     image_free(data->surface);
     data->surface = surface;
+    data->ocr_done = FALSE;
+    gtk_widget_set_sensitive(data->save_button, FALSE);
 
     if (rotation_failed)
     {
@@ -97,22 +99,87 @@ void on_start_ocr(GtkWidget *button, gpointer user_data)
     (void)button;
     AppData *data = user_data;
 
-    if (data->surface == NULL)
+    if (!(data->surface))
     {
-        show_status(data, "Aucune image à traiter.");
+        show_status(data, "No image to process.");
         return;
     }
 
-    // The cutting pipeline reads the displayed image from a file.
+    // Save the rotated/preprocessed image to a temporary file
     const char *temp_file = "image/image_storage/temp_processing.png";
     if (IMG_SavePNG(data->surface, temp_file) != 0)
     {
-        show_status(data, "Erreur lors de la création du fichier temporaire.");
+        show_status(data, "Error creating temporary file.");
         return;
     }
 
-    show_status(data, "OCR en cours : Binarisation et découpage...");
+    show_status(data, "Running OCR: binarization and segmentation...");
+
+    // Run the pipeline on the processed image
     run_image_pipeline(temp_file);
 
-    show_status(data, "OCR terminé ! Lettres extraites dans image_storage.");
+    // Display the solved image in the UI
+    SDL_Surface *solved = image_load("image/image_storage/output_solved.png");
+    if (solved != NULL)
+    {
+        SDL_Surface *shown = SDL_ConvertSurfaceFormat(
+            solved, SDL_PIXELFORMAT_RGB888, 0);
+        image_free(solved);
+        if (shown != NULL && image_view_set_surface(data, shown))
+        {
+            image_free(data->surface);
+            data->surface = shown;
+            show_status(data, "OCR and solving completed!");
+            data->ocr_done = TRUE;
+            gtk_widget_set_sensitive(data->save_button, TRUE);
+        }
+        else
+        {
+            image_free(shown);
+            show_status(data, "OCR done, failed to display result.");
+        }
+    }
+    else
+    {
+        show_status(data, "OCR done (no solved image generated).");
+    }
+}
+
+void on_save_image(GtkWidget *button, gpointer user_data)
+{
+    AppData *data = user_data;
+
+    if (!(data->surface) || !(data->ocr_done))
+    {
+        show_status(data, "Run OCR before saving the image.");
+        return;
+    }
+
+    GtkWidget *top = gtk_widget_get_toplevel(button);
+    GtkWindow *parent = GTK_IS_WINDOW(top) ? GTK_WINDOW(top) : NULL;
+    GtkWidget *dialog = gtk_file_chooser_dialog_new(
+        "Save Image", parent, GTK_FILE_CHOOSER_ACTION_SAVE,
+        "_Cancel", GTK_RESPONSE_CANCEL,
+        "_Save", GTK_RESPONSE_ACCEPT, NULL);
+
+    GtkFileChooser *chooser = GTK_FILE_CHOOSER(dialog);
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+    gtk_file_chooser_set_current_name(chooser, "solved_grid.png");
+
+    GtkFileFilter *filter = gtk_file_filter_new();
+    gtk_file_filter_set_name(filter, "PNG images (*.png)");
+    gtk_file_filter_add_pattern(filter, "*.png");
+    gtk_file_chooser_add_filter(chooser, filter);
+
+    if (gtk_dialog_run(GTK_DIALOG(dialog)) == GTK_RESPONSE_ACCEPT)
+    {
+        char *filename = gtk_file_chooser_get_filename(chooser);
+        if (IMG_SavePNG(data->surface, filename) == 0)
+            show_status(data, "Image saved successfully.");
+        else
+            show_status(data, "Error saving image.");
+        g_free(filename);
+    }
+
+    gtk_widget_destroy(dialog);
 }

@@ -119,7 +119,10 @@ void find_layout_and_blocks(int *vert_hist, int width, int *horiz_hist,
             if (cur_y_len == 0) cur_y_start = y;
             cur_y_len++;
         } else {
-            if (cur_y_len > max_y_width) { max_y_width = cur_y_len; max_y_start = cur_y_start; }
+            if (cur_y_len > max_y_width) {
+                max_y_width = cur_y_len;
+                max_y_start = cur_y_start;
+            }
             cur_y_len = 0;
         }
     }

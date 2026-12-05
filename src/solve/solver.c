@@ -2,9 +2,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 void free_grid(Grid *grid){
-//destroys the grid 
+//destroys the grid
     free(grid->cells);
     free(grid);
     grid = NULL;
@@ -42,6 +43,8 @@ void print_grid(Grid *G){
 Grid *get_grid(char* filename){
 //Loads a grid of letters from a file
     FILE *file = fopen(filename,"r");
+    if (!file)
+        return NULL;
 
     char* line = NULL;
     size_t len = 0;
@@ -76,11 +79,12 @@ Grid *get_grid(char* filename){
     }
 
     free(line);
+    fclose(file);
     return grid;
 }
 int find_word(const Grid *g, const char *word,
               int *x1, int *y1, int *x2, int *y2){
-    //Cherche un mot word dans la grille g
+    // Search for word in grid g
     int len = strlen(word);
     if (len == 0) return 0;
     int rows = g->rows;
@@ -91,7 +95,7 @@ int find_word(const Grid *g, const char *word,
             for (int dr = -1; dr < 2; dr++){
                 for (int dc = -1; dc < 2; dc++){
                     if (dr == 0 && dc == 0) continue;
-                    
+
                     int end_r = r + dr * (len-1);
                     int end_c = c + dc * (len-1);
                     if (end_r < 0 || end_r >= rows){
@@ -102,10 +106,12 @@ int find_word(const Grid *g, const char *word,
                     }
 
                     int k = 0;
-                    char current = g->cells[(r + dr*k) * cols + (c + dc*k)];
-                    while (k < len && word[k] - current == 32){
-                        k++;
-                        current = g->cells[(r + dr*k) * cols + (c + dc*k)];
+                    for (; k < len; k++) { // Case-insensitive loop
+                        int idx = (r + dr * k) * cols + (c + dc * k);
+                        char cur = g->cells[idx];
+                        if (toupper((unsigned char)word[k])
+                            != toupper((unsigned char)cur))
+                            break;
                     }
 
                     if (k == len){

@@ -142,28 +142,42 @@ void layout_build(GtkApplication *app, AppData *data)
         data);
     gtk_box_pack_start(GTK_BOX(load_card), load_button, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(load_card),
-                    make_label(
-                        "PNG, JPG or BMP · Automatically straightened",
-                        "small-hint"),
-                    FALSE, FALSE, 0);
+                       make_label(
+                           "PNG, JPG or BMP · Automatically straightened",
+                           "small-hint"),
+                       FALSE, FALSE, 0);
 
+    // Start OCR
     GtkWidget *ocr_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     add_class(ocr_card, "tool-card");
     gtk_box_pack_start(GTK_BOX(side), ocr_card, FALSE, FALSE, 0);
 
     gtk_box_pack_start(GTK_BOX(ocr_card),
-                    make_label("TRAITEMENT", "eyebrow"), FALSE, FALSE, 0);
+                       make_label("PROCESSING", "eyebrow"),
+                       FALSE, FALSE, 0);
 
+    // Connect the button to on_start_ocr defined in callbacks.c
     GtkWidget *ocr_button = make_button(
-        "Lancer l'OCR",
+        "Run OCR",
         "primary-button",
         G_CALLBACK(on_start_ocr),
         data);
     gtk_box_pack_start(GTK_BOX(ocr_card), ocr_button, FALSE, FALSE, 0);
 
+    // Save image button (disabled until OCR has run)
+    data->save_button = make_button(
+        "Save image",
+        "secondary-button",
+        G_CALLBACK(on_save_image),
+        data);
+    gtk_widget_set_sensitive(data->save_button, FALSE);
+    data->ocr_done = FALSE;
+    gtk_box_pack_start(GTK_BOX(ocr_card), data->save_button,
+                       FALSE, FALSE, 0);
+
     gtk_box_pack_start(GTK_BOX(ocr_card),
-                    make_label(
-                        "Binarisation, segmentation et découpage",
-                        "small-hint"),
-                    FALSE, FALSE, 0);
+                       make_label(
+                           "Binarization, segmentation and cutting",
+                           "small-hint"),
+                       FALSE, FALSE, 0);
 }
