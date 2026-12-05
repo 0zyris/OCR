@@ -5,11 +5,11 @@
 #include <time.h>
 #include "learn.h"
 
-#define TRAIN_IMAGES "emnist-letters-train-images-idx3-ubyte"
-#define TRAIN_LABELS "emnist-letters-train-labels-idx1-ubyte"
-#define TEST_IMAGES  "emnist-letters-test-images-idx3-ubyte"
-#define TEST_LABELS  "emnist-letters-test-labels-idx1-ubyte"
 #define WEIGHTS_FILE "weights.bin"
+#define TRAIN_IMAGES "caps-train-images-idx3-ubyte"
+#define TRAIN_LABELS "caps-train-labels-idx1-ubyte"
+#define TEST_IMAGES  "caps-test-images-idx3-ubyte"
+#define TEST_LABELS  "caps-test-labels-idx1-ubyte"
 
 #define IMG_SIZE   784
 #define NB_CLASSES 26
@@ -28,7 +28,7 @@ static uint32_t be32(FILE *f){
          | ((uint32_t)b[2] << 8)  |  (uint32_t)b[3];
 }
 
-//Returns n images of 784 bytes each, already transposed (upright)
+//Returns n images of 784 bytes each (already upright in the caps files)
 static uint8_t *load_images(const char *path, uint32_t *n){
     FILE *f = fopen(path, "rb");
     if (!f){ perror(path); return NULL; }
@@ -55,22 +55,10 @@ static uint8_t *load_images(const char *path, uint32_t *n){
         return NULL;
     }
     fclose(f);
-
-    //EMNIST is stored transposed: swap across the diagonal
-    for (uint32_t i = 0; i < *n; i++){
-        uint8_t *img = data + (size_t)i * IMG_SIZE;
-        for (int r = 0; r < 28; r++){
-            for (int c = r + 1; c < 28; c++){
-                uint8_t tmp = img[r * 28 + c];
-                img[r * 28 + c] = img[c * 28 + r];
-                img[c * 28 + r] = tmp;
-            }
-        }
-    }
     return data;
 }
 
-//Returns n labels in 0..25 (the file stores 1..26)
+//Returns n labels in 0..25 (A = 0, same as in the file)
 static uint8_t *load_labels(const char *path, uint32_t *n){
     FILE *f = fopen(path, "rb");
     if (!f){ perror(path); return NULL; }
@@ -92,16 +80,14 @@ static uint8_t *load_labels(const char *path, uint32_t *n){
     fclose(f);
 
     for (uint32_t i = 0; i < *n; i++){
-        if (labels[i] < 1 || labels[i] > NB_CLASSES){
+        if (labels[i] >= NB_CLASSES){
             fprintf(stderr, "%s: invalid label\n", path);
             free(labels);
             return NULL;
         }
-        labels[i]--;
     }
     return labels;
 }
-
 //Batches
 
 //Fills X (bs x 784) in [0,1] and Y (bs x 26) one-hot from sample indices idx
