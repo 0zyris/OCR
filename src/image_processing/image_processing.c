@@ -447,3 +447,64 @@ void binarize_image(SDL_Surface *surface)
     if (SDL_MUSTLOCK(surface))
         SDL_UnlockSurface(surface);
 }
+
+static Uint8 median_9(Uint8 v[9]) {
+    for (int i = 1; i < 9; i++){
+        Uint8 key = v[i];
+        int j = i - 1;
+        while (j >= 0 && v[j] > key){
+            v[j + 1] = v[j];
+            j--;
+        }
+        v[j + 1] = key;
+    }
+    return v[4];
+}
+
+// Apply a 3x3 median filter to remove salt-and-pepper noise
+void median_filter_image(SDL_Surface *surface) {
+    if (surface == NULL || surface->format->format != SDL_PIXELFORMAT_RGB888)
+        return;
+
+    if (SDL_MUSTLOCK(surface) && SDL_LockSurface(surface) != 0)
+        return;
+
+    int w = surface->w;
+    int h = surface->h;
+    Uint8 *src = malloc((size_t)w * (size_t)h);
+    if (!src){
+        if (SDL_MUSTLOCK(surface))
+            SDL_UnlockSurface(surface);
+        return;
+    }
+
+    // Copy grayscale channel (R == G == B after grayscale_image)
+    for (int y = 0; y < h; y++){
+        const Uint32 *row = (const Uint32 *)((const Uint8 *)surface->pixels
+                                             + y * surface->pitch);
+        for (int x = 0; x < w; x++){
+            Uint8 r, g, b;
+            SDL_GetRGB(row[x], surface->format, &r, &g, &b);
+            src[y * w + x] = r;
+        }
+    }
+
+    for (int y = 1; y < h - 1; y++){
+        Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels
+                                 + y * surface->pitch);
+        for (int x = 1; x < w - 1; x++){
+            Uint8 win[9];
+            int k = 0;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    win[k++] = src[(y + dy) * w + (x + dx)];
+
+            Uint8 m = median_9(win);
+            row[x] = SDL_MapRGB(surface->format, m, m, m);
+        }
+    }
+
+    free(src);
+    if (SDL_MUSTLOCK(surface))
+        SDL_UnlockSurface(surface);
+}

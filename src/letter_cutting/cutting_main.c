@@ -148,6 +148,8 @@ void run_image_pipeline(const char *filepath) {
     printf("Image '%s' successfully uploaded.\n", filepath);
     printf("Dimensions : %d x %d pixels\n", image->w, image->h);
 
+    median_filter_image(image);
+
     binarize_image(image);
     printf("Binarization completed.\n");
 

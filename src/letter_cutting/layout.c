@@ -97,14 +97,27 @@ void find_layout_and_blocks(int *vert_hist, int width, int *horiz_hist,
                             int *b2_xmax, int *b2_ymin, int *b2_ymax) {
     int threshold = 5;
 
-    // 1. Find the largest hole on the X-axis (columns)
+    // 0. Ignore outer white margins
+    int min_x = 0, max_x = width - 1;
+    while (min_x < width && vert_hist[min_x] <= threshold)
+        min_x++;
+    while (max_x > min_x && vert_hist[max_x] <= threshold)
+        max_x--;
+
+    int min_y = 0, max_y = height - 1;
+    while (min_y < height && horiz_hist[min_y] <= threshold)
+        min_y++;
+    while (max_y > min_y && horiz_hist[max_y] <= threshold)
+        max_y--;
+
+    // 1. Find the largest inner gap on the X-axis (columns)
     int max_x_start = 0, max_x_width = 0, cur_x_start = 0, cur_x_len = 0;
-    for (int x = 0; x < width; x++) {
-        if (vert_hist[x] <= threshold) {
+    for (int x = min_x; x <= max_x; x++){
+        if (vert_hist[x] <= threshold){
             if (cur_x_len == 0) cur_x_start = x;
             cur_x_len++;
         } else {
-            if (cur_x_len > max_x_width) {
+            if (cur_x_len > max_x_width){
                 max_x_width = cur_x_len;
                 max_x_start = cur_x_start;
             }
@@ -112,14 +125,14 @@ void find_layout_and_blocks(int *vert_hist, int width, int *horiz_hist,
         }
     }
 
-    // 2. Find the largest gap on the Y-axis (rows)
+    // 2. Find the largest inner gap on the Y-axis (rows)
     int max_y_start = 0, max_y_width = 0, cur_y_start = 0, cur_y_len = 0;
-    for (int y = 0; y < height; y++) {
-        if (horiz_hist[y] <= threshold) {
+    for (int y = min_y; y <= max_y; y++){
+        if (horiz_hist[y] <= threshold){
             if (cur_y_len == 0) cur_y_start = y;
             cur_y_len++;
         } else {
-            if (cur_y_len > max_y_width) {
+            if (cur_y_len > max_y_width){
                 max_y_width = cur_y_len;
                 max_y_start = cur_y_start;
             }
@@ -127,12 +140,14 @@ void find_layout_and_blocks(int *vert_hist, int width, int *horiz_hist,
         }
     }
 
-    // It is assumed that each block takes up the entire image
-    *b1_xmin = 0; *b1_xmax = width - 1; *b1_ymin = 0; *b1_ymax = height - 1;
-    *b2_xmin = 0; *b2_xmax = width - 1; *b2_ymin = 0; *b2_ymax = height - 1;
+    // Restrict both blocks to the useful content area
+    *b1_xmin = min_x; *b1_xmax = max_x;
+    *b1_ymin = min_y; *b1_ymax = max_y;
+    *b2_xmin = min_x; *b2_xmax = max_x;
+    *b2_ymin = min_y; *b2_ymax = max_y;
 
-    // The largest hole dictates whether one cuts vertically or horizontally
-    if (max_x_width > max_y_width) {
+    // The largest inner gap dictates vertical or horizontal split
+    if (max_x_width > max_y_width){
         // LEFT / RIGHT Layout
         *b1_xmax = max_x_start - 1;
         *b2_xmin = max_x_start + max_x_width;

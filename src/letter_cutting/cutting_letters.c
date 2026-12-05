@@ -266,8 +266,8 @@ struct letters_surface *segment_letters(SDL_Surface *surface, int xmin,
         return NULL;
     if (SDL_MUSTLOCK(surface))
         SDL_LockSurface(surface);
-    for (int y = ymin; y <= ymax; y++) {
-        for (int x = xmin; x <= xmax; x++) {
+    for (int x = xmin; x <= xmax; x++){
+        for (int y = ymin; y <= ymax; y++){
             if (visited[y * surface->w + x])
                 continue;
             if (!is_black(surface, x, y))
@@ -369,38 +369,30 @@ struct head_surface *segment_word_list(SDL_Surface *surface, int xmin,
 }
 
 // Test whether the word search has a grid using the histogram
-int has_grid(int xmin, int xmax, int ymin, int ymax, int* vert_hist,
-        int* horiz_hist)
-{
+int has_grid(int xmin, int xmax, int ymin, int ymax, int *vert_hist,
+             int *horiz_hist) {
     int width = xmax - xmin + 1;
     int height = ymax - ymin + 1;
-    int vertical_threshold = (height * 8) / 10;
-    int horizontal_threshold = (width * 8) / 10;
+    int vertical_threshold = (height * 4) / 10;
+    int horizontal_threshold = (width * 4) / 10;
     int vertical_lines = 0;
     int horizontal_lines = 0;
-    int in_vertical_line = 0;
-    for (int x = xmin; x <= xmax; x++) {
-        if (vert_hist[x] >= vertical_threshold) {
-            if (!in_vertical_line) {
-                vertical_lines++;
-                in_vertical_line = 1;
-            }
-        } else {
-            in_vertical_line = 0;
+    int last_x = -100;
+    int last_y = -100;
+
+    for (int x = xmin; x <= xmax; x++){
+        if (vert_hist[x] >= vertical_threshold && x - last_x > 15){
+            vertical_lines++;
+            last_x = x;
         }
     }
-    int in_horizontal_line = 0;
-    for (int y = ymin; y <= ymax; y++) {
-        if (horiz_hist[y] >= horizontal_threshold) {
-            if (!in_horizontal_line) {
-                horizontal_lines++;
-                in_horizontal_line = 1;
-            }
-        } else {
-            in_horizontal_line = 0;
+    for (int y = ymin; y <= ymax; y++){
+        if (horiz_hist[y] >= horizontal_threshold && y - last_y > 15){
+            horizontal_lines++;
+            last_y = y;
         }
     }
-    return (vertical_lines >= 2 && horizontal_lines >= 2);
+    return (vertical_lines >= 3 && horizontal_lines >= 3);
 }
 
 //calculation of the max shaver at the edge of the grid
@@ -439,6 +431,56 @@ int compute_cell_margin(int xmin, int xmax, int ymin, int ymax, int *vert_hist,
     return max_thickness+1;
 }
 
+// Filter duplicate grid lines and interpolate missing ones
+static void normalize_grid_lines(int *lines, int *count, int max_lines) {
+    if (*count < 2)
+        return;
+
+    int gaps[256];
+    int ngaps = 0;
+    for (int i = 0; i < *count - 1 && ngaps < 256; i++){
+        int g = lines[i + 1] - lines[i];
+        if (g >= 20)
+            gaps[ngaps++] = g;
+    }
+    if (ngaps == 0)
+        return;
+
+    // Insertion sort to find the median cell size
+    for (int i = 1; i < ngaps; i++){
+        int key = gaps[i];
+        int j = i - 1;
+        while (j >= 0 && gaps[j] > key){
+            gaps[j + 1] = gaps[j];
+            j--;
+        }
+        gaps[j + 1] = key;
+    }
+    int step = gaps[ngaps / 2];
+
+    int out[256];
+    int out_n = 0;
+    out[out_n++] = lines[0];
+
+    for (int i = 1; i < *count && out_n < max_lines; i++){
+        int prev = out[out_n - 1];
+        int gap = lines[i] - prev;
+        if (gap < (int)(step * 0.5))
+            continue;
+        if (gap > (int)(step * 1.5)){
+            int k = (int)((double)gap / step + 0.5);
+            for (int j = 1; j < k && out_n < max_lines; j++)
+                out[out_n++] = prev + (gap * j) / k;
+        }
+        if (out_n < max_lines)
+            out[out_n++] = lines[i];
+    }
+
+    for (int i = 0; i < out_n; i++)
+        lines[i] = out[i];
+    *count = out_n;
+}
+
 // Isolate the letters from the grid and frame them in yellow
 struct head_surface *segment_grid_letters_with_histogram(SDL_Surface *surface,
         int xmin, int xmax, int ymin, int ymax, int* vert_hist,
@@ -450,8 +492,8 @@ struct head_surface *segment_grid_letters_with_histogram(SDL_Surface *surface,
         return head;
     } else {
         //case with additional noise or pixel
-        const double threshold = 0.65;
-        const int LINE_GAP = 5;
+        const double threshold = 0.35;
+        const int LINE_GAP = 15;
         const int CELL_MARGIN = compute_cell_margin(xmin, xmax, ymin, ymax,
             //number of pixels to remove at the edge
             vert_hist, horiz_hist, threshold);
@@ -480,6 +522,10 @@ struct head_surface *segment_grid_letters_with_histogram(SDL_Surface *surface,
                 }
             }
         }
+
+        normalize_grid_lines(vert_lines, &nb_vert, MAX_LINES);
+        normalize_grid_lines(horiz_lines, &nb_horiz, MAX_LINES);
+
         struct head_surface *head = NULL;
         for (int row = 0; row < nb_horiz - 1; row++) {
             struct letters_surface *head_letters = NULL;
