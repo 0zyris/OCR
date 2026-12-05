@@ -302,6 +302,10 @@ struct head_surface *segment_word_list(SDL_Surface *surface, int xmin,
     int word_ymin = 0;
     int threshold = 2; // Tolerance
     struct head_surface *head = NULL;
+    if(grid){
+        xmin++, xmax--, ymin++, ymax--;
+        crop_box(surface, &xmin, &xmax, &ymin, &ymax);
+    }
     for (int y = ymin; y <= ymax; y++) {
         int black_pixels = 0;
         if (SDL_MUSTLOCK(surface)) SDL_LockSurface(surface);
