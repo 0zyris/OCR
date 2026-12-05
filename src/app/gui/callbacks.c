@@ -1,15 +1,67 @@
-#include <stdio.h>
-#include <gtk/gtk.h>
-#include <SDL2/SDL_image.h>
-
 #include "callbacks.h"
-#include "image_view.h"
+
+#include <SDL2/SDL.h>
+#include <SDL2/SDL_image.h>
+#include <gtk/gtk.h>
+
 #include "image_processing.h"
+#include "image_view.h"
 #include "letter_cutting.h"
 
 static void show_status(AppData *data, const char *message)
 {
     gtk_label_set_text(GTK_LABEL(data->status_label), message);
+}
+
+static void load_image_preview(AppData *data, const char *filename)
+{
+    SDL_Surface *surface = image_load(filename);
+    if (surface == NULL)
+    {
+        show_status(data, "Unable to load this image.");
+        return;
+    }
+
+    grayscale_image(surface);
+    double angle = detect_skew_angle(surface);
+    gboolean rotation_failed = FALSE;
+    if (angle != 0.0)
+    {
+        SDL_Surface *rotated = rotate_image(surface, angle);
+        if (rotated == NULL)
+        {
+            rotation_failed = TRUE;
+            g_warning("Automatic rotation failed: %s", SDL_GetError());
+        }
+        else
+        {
+            image_free(surface);
+            surface = rotated;
+        }
+    }
+
+    if (!image_view_set_surface(data, surface))
+    {
+        image_free(surface);
+        show_status(data, "Unable to display this image.");
+        return;
+    }
+
+    image_free(data->surface);
+    data->surface = surface;
+
+    if (rotation_failed)
+    {
+        show_status(data, "Image loaded. Automatic rotation failed.");
+        return;
+    }
+
+    char *status = angle == 0.0
+        ? g_strdup_printf("Image loaded · %d × %d px", surface->w, surface->h)
+        : g_strdup_printf("Image loaded · Automatic rotation: %.2f degrees",
+                          angle);
+    show_status(data, status);
+    g_free(status);
 }
 
 void on_load_image(GtkWidget *button, gpointer user_data)
@@ -34,173 +86,33 @@ void on_load_image(GtkWidget *button, gpointer user_data)
     {
         char *filename = gtk_file_chooser_get_filename(
             GTK_FILE_CHOOSER(dialog));
-        SDL_Surface *original = image_load(filename);
-        if (original == NULL)
-        {
-            show_status(data, "Unable to load this image.");
-        }
-        else
-        {
-            // The original kept for rotations is already grayscale.
-            grayscale_image(original);
-            SDL_Surface *shown = SDL_ConvertSurfaceFormat(
-                original, SDL_PIXELFORMAT_RGB888, 0);
-            if (shown != NULL && image_view_set_surface(data, shown))
-            {
-                image_free(data->surface);
-                image_free(data->original_surface);
-                data->original_surface = original;
-                data->surface = shown;
-                gtk_spin_button_set_value(
-                    GTK_SPIN_BUTTON(data->angle_spin), 0);
-                char *status = g_strdup_printf("Image loaded · %d × %d px",
-                                               shown->w, shown->h);
-                show_status(data, status);
-                g_free(status);
-            }
-            else
-            {
-                image_free(shown);
-                image_free(original);
-                show_status(data, "Unable to display this image.");
-            }
-        }
+        load_image_preview(data, filename);
         g_free(filename);
     }
     gtk_widget_destroy(dialog);
-}
-
-static gboolean apply_rotated_surface(AppData *data, SDL_Surface *rotated)
-{
-    if (rotated == NULL)
-    {
-        show_status(data, "Rotation failed.");
-        fprintf(stderr, "Rotation failed: %s\n", SDL_GetError());
-        return FALSE;
-    }
-    if (!image_view_set_surface(data, rotated))
-    {
-        image_free(rotated);
-        show_status(data, "Unable to display the rotated image.");
-        return FALSE;
-    }
-    image_free(data->surface);
-    data->surface = rotated;
-    char *status = g_strdup_printf("Preview · %d × %d px",
-                                   rotated->w, rotated->h);
-    show_status(data, status);
-    g_free(status);
-    return TRUE;
-}
-
-void on_rotate_left(GtkWidget *button, gpointer user_data)
-{
-    (void)button;
-    AppData *data = user_data;
-    if (data->surface == NULL)
-        return;
-    apply_rotated_surface(data, rotate_image_90(data->surface, 0));
-}
-
-void on_rotate_right(GtkWidget *button, gpointer user_data)
-{
-    (void)button;
-    AppData *data = user_data;
-    if (data->surface == NULL)
-        return;
-    apply_rotated_surface(data, rotate_image_90(data->surface, 1));
-}
-
-void on_rotate_auto(GtkWidget *button, gpointer user_data)
-{
-    (void)button;
-    AppData *data = user_data;
-    if (data->original_surface == NULL)
-        return;
-
-    double angle = detect_skew_angle(data->original_surface);
-    SDL_Surface *rotated = rotate_image(data->original_surface, angle);
-    if (apply_rotated_surface(data, rotated))
-    {
-        char *status = g_strdup_printf("Automatic rotation: %.2f degrees",
-                                       angle);
-        show_status(data, status);
-        g_free(status);
-    }
-}
-
-void on_rotate_custom(GtkWidget *button, gpointer user_data)
-{
-    (void)button;
-    AppData *data = user_data;
-    if (data->original_surface == NULL)
-        return;
-
-    gtk_spin_button_update(GTK_SPIN_BUTTON(data->angle_spin));
-    int angle = gtk_spin_button_get_value_as_int(
-        GTK_SPIN_BUTTON(data->angle_spin));
-    // Always rotate from the original; 0 degrees resets the image.
-    apply_rotated_surface(data, rotate_image(data->original_surface, angle));
-}
-
-void on_angle_insert_text(GtkEditable *editable, const gchar *text,
-                          gint length, gint *position, gpointer user_data)
-{
-    (void)user_data;
-    const gchar *current = gtk_entry_get_text(GTK_ENTRY(editable));
-    gint start = 0;
-    gint end = 0;
-    if (!gtk_editable_get_selection_bounds(editable, &start, &end))
-        start = end = *position;
-
-    // Input is restricted to ASCII, so character indices equal byte indices.
-    GString *result = g_string_new_len(current, start);
-    g_string_append_len(result, text, length);
-    g_string_append(result, current + end);
-
-    int digits = 0;
-    gboolean valid = TRUE;
-    for (gsize i = 0; i < result->len; i++)
-    {
-        char ch = result->str[i];
-        if (ch >= '0' && ch <= '9')
-        {
-            if (++digits > 3)
-                valid = FALSE;
-        }
-        else if (ch != '-' || i != 0)
-        {
-            valid = FALSE;
-        }
-        if (!valid)
-            break;
-    }
-    if (!valid)
-        g_signal_stop_emission_by_name(editable, "insert-text");
-    g_string_free(result, TRUE);
 }
 
 void on_start_ocr(GtkWidget *button, gpointer user_data)
 {
     (void)button;
     AppData *data = user_data;
-    
-    if (!(data->surface)){
+
+    if (data->surface == NULL)
+    {
         show_status(data, "Aucune image à traiter.");
         return;
     }
-    
-    // Sauvegarde de l'image pivotée/prétraitée dans un fichier temporaire
+
+    // The cutting pipeline reads the displayed image from a file.
     const char *temp_file = "image/image_storage/temp_processing.png";
-    if (IMG_SavePNG(data->surface, temp_file) != 0){
+    if (IMG_SavePNG(data->surface, temp_file) != 0)
+    {
         show_status(data, "Erreur lors de la création du fichier temporaire.");
         return;
     }
-    
+
     show_status(data, "OCR en cours : Binarisation et découpage...");
-    
-    // Lancement du pipeline sur l'image modifiée
     run_image_pipeline(temp_file);
-    
+
     show_status(data, "OCR terminé ! Lettres extraites dans image_storage.");
 }
