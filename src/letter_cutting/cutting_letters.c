@@ -338,12 +338,10 @@ struct head_surface *segment_word_list(SDL_Surface *surface, int xmin,
                 w_xmax++, w_ymax++; // Adding a margin of 1 pixel
                 struct letters_surface *head_letter = segment_letters(surface,
                     w_xmin, w_xmax, w_ymin, w_ymax, grid);
+                if (!head_letter)
+                    continue;
                 draw_rectangle(surface, w_xmin, w_xmax, w_ymin, w_ymax, 0,
                     255, 0);
-                if(!head_letter) {
-                    free_head_surface(head);
-                    return NULL; //error case
-                }
                 struct head_surface *new =
                     initialize_head_surface(head_letter);
                 insert_head_surface(&head, new);
@@ -361,13 +359,11 @@ struct head_surface *segment_word_list(SDL_Surface *surface, int xmin,
         w_xmax++, w_ymax++; // Adding a margin of 1 pixel
         struct letters_surface *head_letter2 = segment_letters(surface, w_xmin,
             w_xmax, w_ymin, w_ymax, grid);
-        draw_rectangle(surface, w_xmin, w_xmax, w_ymin, w_ymax, 0, 255, 0);
-        if(!head_letter2) {
-            free_head_surface(head);
-            return NULL; //error case
+        if (head_letter2) {
+            draw_rectangle(surface, w_xmin, w_xmax, w_ymin, w_ymax, 0, 255, 0);
+            struct head_surface *new = initialize_head_surface(head_letter2);
+            insert_head_surface(&head, new);
         }
-        struct head_surface *new = initialize_head_surface(head_letter2);
-        insert_head_surface(&head, new);
     }
     return head;
 }
