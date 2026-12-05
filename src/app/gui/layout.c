@@ -32,7 +32,7 @@ void layout_load_css(void)
 {
     GtkCssProvider *provider = gtk_css_provider_new();
     GError *error = NULL;
-    // Run ./ocr from the project root.
+    // The stylesheet path is relative to the project root.
     if (!gtk_css_provider_load_from_path(
             provider, "src/app/gui/style.css", &error))
     {
@@ -70,8 +70,7 @@ void layout_build(GtkApplication *app, AppData *data)
     add_class(root, "app-root");
     gtk_container_add(GTK_CONTAINER(data->window), root);
 
-    // Main preview: centered and responsive.
-    // The original SDL_Surface dimensions are preserved.
+    // Display scaling leaves the OCR surface unchanged.
     GtkWidget *main_area = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     gtk_widget_set_margin_start(main_area, 24);
     gtk_widget_set_margin_end(main_area, 16);
@@ -143,50 +142,9 @@ void layout_build(GtkApplication *app, AppData *data)
         data);
     gtk_box_pack_start(GTK_BOX(load_card), load_button, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(load_card),
-                    make_label(
-                        "PNG, JPG or BMP · Grayscale is automatic",
-                        "small-hint"),
-                    FALSE, FALSE, 0);
-
-    GtkWidget *rotate_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
-    add_class(rotate_card, "tool-card");
-    gtk_box_pack_start(GTK_BOX(side), rotate_card, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(rotate_card),
-                       make_label("ROTATION", "eyebrow"), FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(rotate_card),
-                       make_label("Quick rotation", "field-label"),
-                       FALSE, FALSE, 0);
-
-    GtkWidget *quick_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(rotate_card), quick_row, FALSE, FALSE, 0);
-    GtkWidget *left = make_button("↶  90° left", "secondary-button",
-                                  G_CALLBACK(on_rotate_left), data);
-    GtkWidget *right = make_button("90° right  ↷", "secondary-button",
-                                   G_CALLBACK(on_rotate_right), data);
-    gtk_box_pack_start(GTK_BOX(quick_row), left, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(quick_row), right, TRUE, TRUE, 0);
-
-    gtk_box_pack_start(GTK_BOX(rotate_card),
-                       make_label("Custom angle (degrees)", "field-label"),
-                       FALSE, FALSE, 0);
-    GtkWidget *angle_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_box_pack_start(GTK_BOX(rotate_card), angle_row, FALSE, FALSE, 0);
-    data->angle_spin = gtk_spin_button_new_with_range(-999, 999, 1);
-    gtk_spin_button_set_digits(GTK_SPIN_BUTTON(data->angle_spin), 0);
-    gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(data->angle_spin), TRUE);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(data->angle_spin), 0);
-    gtk_entry_set_width_chars(GTK_ENTRY(data->angle_spin), 5);
-    add_class(data->angle_spin, "angle-input");
-    g_signal_connect(data->angle_spin, "insert-text",
-                     G_CALLBACK(on_angle_insert_text), NULL);
-    gtk_box_pack_start(GTK_BOX(angle_row), data->angle_spin, TRUE, TRUE, 0);
-
-    GtkWidget *apply = make_button("Apply rotation", "secondary-button",
-                                   G_CALLBACK(on_rotate_custom), data);
-    gtk_box_pack_start(GTK_BOX(rotate_card), apply, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(rotate_card),
                        make_label(
-                           "0° restores the loaded image", "small-hint"),
+                           "PNG, JPG or BMP · Automatically straightened",
+                           "small-hint"),
                        FALSE, FALSE, 0);
 
     // Start OCR
@@ -222,10 +180,4 @@ void layout_build(GtkApplication *app, AppData *data)
                            "Binarization, segmentation and cutting",
                            "small-hint"),
                        FALSE, FALSE, 0);
-
-    GtkWidget *tip = make_label(
-        "Tip: adjust the angle, then apply.\nThe original image is preserved.",
-        "sidebar-tip");
-    gtk_label_set_line_wrap(GTK_LABEL(tip), TRUE);
-    gtk_box_pack_end(GTK_BOX(side), tip, FALSE, FALSE, 0);
 }

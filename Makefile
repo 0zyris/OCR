@@ -36,6 +36,7 @@ APP_SRC = \
 	src/app/gui/layout.c \
 	src/app/gui/callbacks.c \
 	src/app/gui/image_view.c \
+	src/image_processing/auto_rotation.c \
 	src/network/learn.c \
 	src/network/matrix.c \
 	src/network/predict.c \
@@ -44,16 +45,13 @@ APP_SRC = \
 IMGPROC_SRC = src/image_processing/image_processing.c
 
 CUTTING_OBJ = $(CUTTING_SRC:src/%.c=obj/%.o)
+IMGPROC_OBJ = $(IMGPROC_SRC:src/%.c=obj/%.o)
 SOLVER_OBJ  = $(SOLVER_SRC:src/%.c=obj/%.o)
 LEARN_OBJ   = $(LEARN_SRC:src/%.c=obj/%.o)
 APP_OBJ     = $(APP_SRC:src/%.c=obj/%.o)
-IMGPROC_OBJ = $(IMGPROC_SRC:src/%.c=obj/%.o)
 
 
 all: learn main training
-
-#solver: $(SOLVER_OBJ)
-#	$(CC) $(CFLAGS) -o $@ $^
 
 learn: $(LEARN_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
@@ -61,8 +59,8 @@ learn: $(LEARN_OBJ)
 training: $(TRAIN_SRC)
 	$(CC) -Wall -Wextra -O3 -fopenmp -Iinclude -o $@ $^ -lm
 
-cutting: $(CUTTING_OBJ) $(IMGPROC_SRC)
-	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+cutting: $(CUTTING_OBJ) $(IMGPROC_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) -lm
 
 main: $(APP_OBJ) $(CUTTING_OBJ) $(IMGPROC_OBJ) $(SOLVER_OBJ)
 	$(CC) -o $@ $^ $(APP_LDLIBS)

@@ -2,8 +2,8 @@
 #include <SDL2/SDL_image.h>
 #include <stdio.h>
 #include <math.h>
-#include "image_processing.h"
 #include <stdlib.h>
+#include "image_processing.h"
 
 SDL_Surface *image_load(const char *path)
 {
@@ -39,7 +39,6 @@ void image_free(SDL_Surface *surface)
     if (surface != NULL)
         SDL_FreeSurface(surface);
 }
-
 
 void grayscale_image(SDL_Surface *surface)
 {
@@ -87,8 +86,6 @@ void grayscale_image(SDL_Surface *surface)
     if (SDL_MUSTLOCK(surface))
         SDL_UnlockSurface(surface);
 }
-
-
 
 SDL_Surface *rotate_image_90(const SDL_Surface *surface, int clockwise)
 {
@@ -173,15 +170,13 @@ SDL_Surface *rotate_image_90(const SDL_Surface *surface, int clockwise)
     return rotated;
 }
 
-
-
-SDL_Surface *rotate_image(const SDL_Surface *surface, int angle)
+SDL_Surface *rotate_image(const SDL_Surface *surface, double angle)
 {
-    if (surface == NULL ||
+    if (surface == NULL || !isfinite(angle) ||
         surface->format->format != SDL_PIXELFORMAT_RGB888)
         return NULL;
 
-    angle %= 360;
+    angle = fmod(angle, 360.0);
 
     // Exact rotations without quality loss.
     if (angle == 90 || angle == -270)
@@ -307,7 +302,6 @@ SDL_Surface *rotate_image(const SDL_Surface *surface, int angle)
     return rotated;
 }
 
-
 // Adaptive Sauvola binarization with auto-tuned parameters
 void binarize_image(SDL_Surface *surface)
 {
@@ -410,7 +404,7 @@ void binarize_image(SDL_Surface *surface)
     Uint32 black = SDL_MapRGB(surface->format, 0, 0, 0);
     Uint32 white = SDL_MapRGB(surface->format, 255, 255, 255);
 
-    // 5. Binarisation
+    // 5. Binarization
     for (int y = 0; y < h; y++)
     {
         Uint32 *row = (Uint32 *)((Uint8 *)surface->pixels + y * surface->pitch);
