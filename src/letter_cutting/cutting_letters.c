@@ -185,7 +185,8 @@ static int add_letter_box(SDL_Surface *surface,
     if (!subsurface)
         return 1;
 
-    struct letters_surface *new_letter = initialize_letters_surface(subsurface);
+    struct letters_surface *new_letter = 
+                                    initialize_letters_surface(subsurface);
     if (!new_letter)
     {
         SDL_FreeSurface(subsurface);
@@ -431,129 +432,251 @@ int compute_cell_margin(int xmin, int xmax, int ymin, int ymax, int *vert_hist,
     return max_thickness+1;
 }
 
-// Filter duplicate grid lines and interpolate missing ones
-static void normalize_grid_lines(int *lines, int *count, int max_lines) {
-    if (*count < 2)
-        return;
+struct LetterBox
+{
+    int xmin;
+    int xmax;
+    int ymin;
+    int ymax;
+    int w;
+    int h;
+    int cx;
+    int cy;
+};
 
-    int gaps[256];
-    int ngaps = 0;
-    for (int i = 0; i < *count - 1 && ngaps < 256; i++){
-        int g = lines[i + 1] - lines[i];
-        if (g >= 20)
-            gaps[ngaps++] = g;
-    }
-    if (ngaps == 0)
-        return;
-
-    // Insertion sort to find the median cell size
-    for (int i = 1; i < ngaps; i++){
-        int key = gaps[i];
-        int j = i - 1;
-        while (j >= 0 && gaps[j] > key){
-            gaps[j + 1] = gaps[j];
-            j--;
-        }
-        gaps[j + 1] = key;
-    }
-    int step = gaps[ngaps / 2];
-
-    int out[256];
-    int out_n = 0;
-    out[out_n++] = lines[0];
-
-    for (int i = 1; i < *count && out_n < max_lines; i++){
-        int prev = out[out_n - 1];
-        int gap = lines[i] - prev;
-        if (gap < (int)(step * 0.5))
-            continue;
-        if (gap > (int)(step * 1.5)){
-            int k = (int)((double)gap / step + 0.5);
-            for (int j = 1; j < k && out_n < max_lines; j++)
-                out[out_n++] = prev + (gap * j) / k;
-        }
-        if (out_n < max_lines)
-            out[out_n++] = lines[i];
-    }
-
-    for (int i = 0; i < out_n; i++)
-        lines[i] = out[i];
-    *count = out_n;
+static int cmp_int(const void *a, const void *b) {
+    return (*(const int *)a - *(const int *)b);
 }
 
-// Isolate the letters from the grid and frame them in yellow
-struct head_surface *segment_grid_letters_with_histogram(SDL_Surface *surface,
-        int xmin, int xmax, int ymin, int ymax, int* vert_hist,
-        int* horiz_hist) {
-    if (!has_grid(xmin, xmax, ymin, ymax, vert_hist, horiz_hist)) {
-        struct head_surface *head = segment_word_list(surface, xmin, xmax,
-            ymin, ymax, 1);
-        remove_green(surface, xmin-1, xmax+1, ymin-1, ymax+1);
-        return head;
-    } else {
-        //case with additional noise or pixel
-        const double threshold = 0.35;
-        const int LINE_GAP = 15;
-        const int CELL_MARGIN = compute_cell_margin(xmin, xmax, ymin, ymax,
-            //number of pixels to remove at the edge
-            vert_hist, horiz_hist, threshold);
-        int MAX_LINES = 256;
-        int vert_lines[MAX_LINES];
-        int horiz_lines[MAX_LINES];
-        int nb_vert = 0;
-        int nb_horiz = 0;
-        int vert_limit = (int)((ymax-ymin+1)*threshold);
-        int horiz_limit = (int)((xmax-xmin+1)*threshold);
-        for (int x = xmin; x <= xmax; x++) {
-            if (vert_hist[x] >= vert_limit) {
-                if (nb_vert == 0 || x - vert_lines[nb_vert - 1] > LINE_GAP) {
-                    if (nb_vert < MAX_LINES) {
-                        vert_lines[nb_vert++] = x;
-                    }
-                }
-            }
-        }
-        for (int y = ymin; y <= ymax; y++) {
-            if (horiz_hist[y] >= horiz_limit) {
-                if (nb_horiz == 0 || y - horiz_lines[nb_horiz - 1] > LINE_GAP){
-                    if (nb_horiz < MAX_LINES) {
-                        horiz_lines[nb_horiz++] = y;
-                    }
-                }
-            }
-        }
+static int cmp_box_y(const void *a, const void *b) {
+    const struct LetterBox *ba = (const struct LetterBox *)a;
+    const struct LetterBox *bb = (const struct LetterBox *)b;
+    return ba->cy - bb->cy;
+}
 
-        normalize_grid_lines(vert_lines, &nb_vert, MAX_LINES);
-        normalize_grid_lines(horiz_lines, &nb_horiz, MAX_LINES);
+static int cmp_box_x(const void *a, const void *b) {
+    const struct LetterBox *ba = (const struct LetterBox *)a;
+    const struct LetterBox *bb = (const struct LetterBox *)b;
+    return ba->cx - bb->cx;
+}
 
-        struct head_surface *head = NULL;
-        for (int row = 0; row < nb_horiz - 1; row++) {
-            struct letters_surface *head_letters = NULL;
-            for (int col = 0; col < nb_vert - 1; col++) {
-                int l_xmin = vert_lines[col] + CELL_MARGIN;
-                int l_xmax = vert_lines[col + 1] - CELL_MARGIN;
-                int l_ymin = horiz_lines[row] + CELL_MARGIN;
-                int l_ymax = horiz_lines[row + 1] - CELL_MARGIN;
-                crop_box(surface, &l_xmin, &l_xmax, &l_ymin, &l_ymax);
-                if (l_xmin>l_xmax || l_ymin>l_ymax) continue;
-                SDL_Surface *subsurface = create_letter_surface(surface,
-                    l_xmin, l_ymin, l_xmax-l_xmin+1, l_ymax-l_ymin+1);
-                struct letters_surface *new_letter =
-                    initialize_letters_surface(subsurface);
-                if(!new_letter) {
-                    free_head_surface(head);
-                    SDL_FreeSurface(subsurface);
-                    return NULL; //error case
-                }
-                insert_letters_surface(&head_letters, new_letter);
-                draw_rectangle(surface, l_xmin, l_xmax, l_ymin, l_ymax, 128,
-                    128, 0);
-            }
-            struct head_surface *new = initialize_head_surface(head_letters);
-            insert_head_surface(&head, new);
-        }
-        return head;
+// Extract grid letters via BFS, geometric filtering, and row clustering
+struct head_surface *segment_grid_by_components(SDL_Surface *surface,
+                                                int xmin, int xmax,
+                                                int ymin, int ymax) {
+    size_t size = (size_t)surface->w * (size_t)surface->h;
+    char *visited = calloc(size, sizeof(char));
+    if (!visited)
+        return NULL;
+
+    int max_boxes = 4096;
+    struct LetterBox *boxes = malloc((size_t)max_boxes * sizeof(*boxes));
+    if (!boxes){
+        free(visited);
+        return NULL;
     }
+
+    int count = 0;
+    int max_w = (xmax - xmin + 1) / 2;
+    int max_h = (ymax - ymin + 1) / 2;
+
+    if (SDL_MUSTLOCK(surface))
+        SDL_LockSurface(surface);
+
+    for (int y = ymin; y <= ymax; y++){
+        for (int x = xmin; x <= xmax; x++){
+            if (visited[y * surface->w + x] || !is_black(surface, x, y))
+                continue;
+
+            int lx0, lx1, ly0, ly1;
+            bfs_component(surface, x, y, visited, &lx0, &lx1, &ly0, &ly1,
+                          xmin, xmax, ymin, ymax);
+
+            int w = lx1 - lx0 + 1;
+            int h = ly1 - ly0 + 1;
+
+            if (h < 10 || w * h < 30 || w > max_w || h > max_h)
+                continue;
+
+            if (count < max_boxes){
+                boxes[count].xmin = lx0;
+                boxes[count].xmax = lx1;
+                boxes[count].ymin = ly0;
+                boxes[count].ymax = ly1;
+                boxes[count].w = w;
+                boxes[count].h = h;
+                boxes[count].cx = (lx0 + lx1) / 2;
+                boxes[count].cy = (ly0 + ly1) / 2;
+                count++;
+            }
+        }
+    }
+
+    if (SDL_MUSTLOCK(surface))
+        SDL_UnlockSurface(surface);
+    free(visited);
+
+    if (count == 0){
+        free(boxes);
+        return NULL;
+    }
+
+    int *heights = malloc((size_t)count * sizeof(int));
+    if (!heights){
+        free(boxes);
+        return NULL;
+    }
+    for (int i = 0; i < count; i++)
+        heights[i] = boxes[i].h;
+    qsort(heights, (size_t)count, sizeof(int), cmp_int);
+    int h_med = heights[count / 2];
+    free(heights);
+
+    int n = 0;
+    int min_h = (int)(h_med * 0.6);
+    int max_lh = (int)(h_med * 1.4);
+    int max_lw = (int)(h_med * 1.6);
+
+    for (int i = 0; i < count; i++){
+        if (boxes[i].h >= min_h && boxes[i].h <= max_lh &&
+            boxes[i].w >= 2 && boxes[i].w <= max_lw)
+        {
+            boxes[n++] = boxes[i];
+        }
+    }
+
+    if (n == 0){
+        free(boxes);
+        return NULL;
+    }
+
+    qsort(boxes, (size_t)n, sizeof(*boxes), cmp_box_y);
+
+    // Group into raw rows
+    int row_start[256];
+    int row_len[256];
+    int num_rows = 0;
+    int row_tol = (int)(h_med * 0.5);
+    int i = 0;
+
+    while (i < n && num_rows < 256){
+        int j = i + 1;
+        int sum_cy = boxes[i].cy;
+        while (j < n && (boxes[j].cy - (sum_cy / (j - i))) <= row_tol){
+            sum_cy += boxes[j].cy;
+            j++;
+        }
+        qsort(&boxes[i], (size_t)(j - i), sizeof(*boxes), cmp_box_x);
+        row_start[num_rows] = i;
+        row_len[num_rows] = j - i;
+        num_rows++;
+        i = j;
+    }
+
+    // Compute median column count from non-trivial rows
+    int lens[256];
+    int nlens = 0;
+    for (int r = 0; r < num_rows; r++){
+        if (row_len[r] >= 3)
+            lens[nlens++] = row_len[r];
+    }
+    if (nlens == 0){
+        free(boxes);
+        return NULL;
+    }
+    qsort(lens, (size_t)nlens, sizeof(int), cmp_int);
+    int cols_med = lens[nlens / 2];
+
+    // Compute average X center for each column using clean rows
+    int col_cx[256] = {0};
+    int clean_rows = 0;
+    for (int r = 0; r < num_rows; r++){
+        if (row_len[r] == cols_med){
+            for (int c = 0; c < cols_med; c++)
+                col_cx[c] += boxes[row_start[r] + c].cx;
+            clean_rows++;
+        }
+    }
+    if (clean_rows > 0){
+        for (int c = 0; c < cols_med; c++)
+            col_cx[c] /= clean_rows;
+    }
+
+    // Build final linked list, dropping phantom rows and stray grid segments
+    struct head_surface *head = NULL;
+    for (int r = 0; r < num_rows; r++){
+        if (row_len[r] < cols_med / 2)
+            continue;
+
+        struct letters_surface *row_head = NULL;
+        int start = row_start[r];
+        int len = row_len[r];
+
+        if (len > cols_med && clean_rows > 0){
+            for (int c = 0; c < cols_med; c++){
+                int best = start;
+                int best_d = abs(boxes[start].cx - col_cx[c]);
+                for (int k = start + 1; k < start + len; k++){
+                    int d = abs(boxes[k].cx - col_cx[c]);
+                    if (d < best_d){
+                        best_d = d;
+                        best = k;
+                    }
+                }
+                struct LetterBox b = boxes[best];
+                SDL_Surface *sub = create_letter_surface(
+                    surface, b.xmin, b.ymin, b.w, b.h);
+                if (!sub)
+                    continue;
+                struct letters_surface *node = initialize_letters_surface(sub);
+                if (!node){
+                    SDL_FreeSurface(sub);
+                    free_letters_surface(row_head);
+                    free_head_surface(head);
+                    free(boxes);
+                    return NULL;
+                }
+                insert_letters_surface(&row_head, node);
+                draw_rectangle(surface, b.xmin, b.xmax, b.ymin, b.ymax,
+                               128, 128, 0);
+            }
+        } else {
+            for (int k = start; k < start + len; k++){
+                struct LetterBox b = boxes[k];
+                SDL_Surface *sub = create_letter_surface(
+                    surface, b.xmin, b.ymin, b.w, b.h);
+                if (!sub)
+                    continue;
+                struct letters_surface *node = initialize_letters_surface(sub);
+                if (!node){
+                    SDL_FreeSurface(sub);
+                    free_letters_surface(row_head);
+                    free_head_surface(head);
+                    free(boxes);
+                    return NULL;
+                }
+                insert_letters_surface(&row_head, node);
+                draw_rectangle(surface, b.xmin, b.xmax, b.ymin, b.ymax,
+                               128, 128, 0);
+            }
+        }
+
+        if (row_head){
+            struct head_surface *row_node = initialize_head_surface(row_head);
+            insert_head_surface(&head, row_node);
+        }
+    }
+
+    free(boxes);
+    return head;
+}
+
+struct head_surface *segment_grid_letters_with_histogram(SDL_Surface *surface,
+        int xmin, int xmax, int ymin, int ymax, int *vert_hist,
+        int *horiz_hist) {
+    (void)vert_hist;
+    (void)horiz_hist;
+    return segment_grid_by_components(surface, xmin, xmax, ymin, ymax);
 }
 
 void save_surface(struct head_surface *head, int grid) {
