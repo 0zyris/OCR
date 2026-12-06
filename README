@@ -6,23 +6,18 @@ sudo apt install libsdl2-image-dev
 sudo apt install libgtk-3-dev
 
 Usage
-Cutting:
-./cutting <image_path> <word_or_option>
-Detects the grid, words, and letters in the image.
-The extracted letters are then cropped and stored
-in the image_storage directory.
-
-Solver:
-./solver <grid_path> <searched_word>
-Searches for the specified word in the grid and returns its starting
-and ending coordinates if found.
+MAIN:
+./main
+- Load an image using the "Load Image" button.
+- Click the "Run OCR" button to process the image and extract text.
+- Click the "Save Image" button to save the processed image.
 
 Learn:
 ./learn
 Runs the neural network training and displays the learning results
 using the XOR problem.
 
-APP:
-./app
-Applies image preprocessing, including rotation correction
-and black-and-white conversion.
+TRAINING:
+./training
+Runs the neural network training and displays the learning results
+using the MNIST Uppercase Letters.

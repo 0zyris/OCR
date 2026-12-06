@@ -1,5 +1,5 @@
 #include "callbacks.h"
-
+#include "clean_storage.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 #include <gtk/gtk.h>
@@ -98,7 +98,7 @@ void on_start_ocr(GtkWidget *button, gpointer user_data)
 {
     (void)button;
     AppData *data = user_data;
-
+    clean_image_storage();
     if (!(data->surface))
     {
         show_status(data, "No image to process.");

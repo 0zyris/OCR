@@ -35,6 +35,7 @@ APP_SRC = \
 	src/app/gui/app.c \
 	src/app/gui/layout.c \
 	src/app/gui/callbacks.c \
+	src/app/gui/clean_storage.c \
 	src/app/gui/image_view.c \
 	src/image_processing/auto_rotation.c \
 	src/network/learn.c \
