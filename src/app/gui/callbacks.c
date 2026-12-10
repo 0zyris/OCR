@@ -8,6 +8,36 @@
 #include "image_view.h"
 #include "letter_cutting.h"
 
+typedef struct
+{
+    GtkSpinButton *angle_spin;
+    SDL_Surface *source;
+    SDL_Surface *corrected;
+    SDL_Surface *pre_ocr;
+} RotationControls;
+
+static void free_rotation_controls(gpointer user_data)
+{
+    RotationControls *rotation = user_data;
+    image_free(rotation->source);
+    image_free(rotation->corrected);
+    image_free(rotation->pre_ocr);
+    g_free(rotation);
+}
+
+void setup_rotation_controls(AppData *data, GtkSpinButton *angle_spin)
+{
+    RotationControls *rotation = g_new0(RotationControls, 1);
+    rotation->angle_spin = angle_spin;
+    g_object_set_data_full(G_OBJECT(data->window), "rotation-controls",
+                           rotation, free_rotation_controls);
+}
+
+static RotationControls *get_rotation_controls(AppData *data)
+{
+    return g_object_get_data(G_OBJECT(data->window), "rotation-controls");
+}
+
 static void show_status(AppData *data, const char *message)
 {
     gtk_label_set_text(GTK_LABEL(data->status_label), message);
@@ -23,23 +53,6 @@ static void load_image_preview(AppData *data, const char *filename)
     }
 
     grayscale_image(surface);
-    double angle = detect_skew_angle(surface);
-    gboolean rotation_failed = FALSE;
-    if (angle != 0.0)
-    {
-        SDL_Surface *rotated = rotate_image(surface, angle);
-        if (rotated == NULL)
-        {
-            rotation_failed = TRUE;
-            g_warning("Automatic rotation failed: %s", SDL_GetError());
-        }
-        else
-        {
-            image_free(surface);
-            surface = rotated;
-        }
-    }
-
     if (!image_view_set_surface(data, surface))
     {
         image_free(surface);
@@ -47,21 +60,22 @@ static void load_image_preview(AppData *data, const char *filename)
         return;
     }
 
+    RotationControls *rotation = get_rotation_controls(data);
     image_free(data->surface);
+    image_free(rotation->source);
+    image_free(rotation->corrected);
+    image_free(rotation->pre_ocr);
     data->surface = surface;
+    rotation->source = surface;
+    surface->refcount++;
+    rotation->corrected = NULL;
+    rotation->pre_ocr = NULL;
+    gtk_spin_button_set_value(rotation->angle_spin, 0);
     data->ocr_done = FALSE;
     gtk_widget_set_sensitive(data->save_button, FALSE);
 
-    if (rotation_failed)
-    {
-        show_status(data, "Image loaded. Automatic rotation failed.");
-        return;
-    }
-
-    char *status = angle == 0.0
-        ? g_strdup_printf("Image loaded · %d × %d px", surface->w, surface->h)
-        : g_strdup_printf("Image loaded · Automatic rotation: %.2f degrees",
-                          angle);
+    char *status = g_strdup_printf("Image loaded · %d × %d px",
+                                   surface->w, surface->h);
     show_status(data, status);
     g_free(status);
 }
@@ -92,6 +106,141 @@ void on_load_image(GtkWidget *button, gpointer user_data)
         g_free(filename);
     }
     gtk_widget_destroy(dialog);
+}
+
+static gboolean apply_rotated_surface(AppData *data, SDL_Surface *rotated)
+{
+    if (rotated == NULL)
+    {
+        show_status(data, "Rotation failed.");
+        g_warning("Rotation failed: %s", SDL_GetError());
+        return FALSE;
+    }
+    if (!image_view_set_surface(data, rotated))
+    {
+        image_free(rotated);
+        show_status(data, "Unable to display the rotated image.");
+        return FALSE;
+    }
+    RotationControls *rotation = get_rotation_controls(data);
+    image_free(data->surface);
+    image_free(rotation->pre_ocr);
+    rotation->pre_ocr = NULL;
+    data->surface = rotated;
+    data->ocr_done = FALSE;
+    gtk_widget_set_sensitive(data->save_button, FALSE);
+    char *status = g_strdup_printf("Preview · %d × %d px",
+                                   rotated->w, rotated->h);
+    show_status(data, status);
+    g_free(status);
+    return TRUE;
+}
+
+void on_rotate_auto(GtkWidget *button, gpointer user_data)
+{
+    (void)button;
+    AppData *data = user_data;
+    RotationControls *rotation = get_rotation_controls(data);
+    if (rotation->source == NULL)
+        return;
+
+    double angle = detect_skew_angle(rotation->source);
+    SDL_Surface *corrected = rotation->source;
+    if (angle != 0.0)
+        corrected = rotate_image(rotation->source, angle);
+    else
+        corrected->refcount++;
+    if (!apply_rotated_surface(data, corrected))
+        return;
+
+    image_free(rotation->corrected);
+    rotation->corrected = corrected;
+    corrected->refcount++;
+    gtk_spin_button_set_value(rotation->angle_spin, 0);
+    char *status = g_strdup_printf("Automatic rotation: %.2f degrees", angle);
+    show_status(data, status);
+    g_free(status);
+}
+
+void on_rotate_left(GtkWidget *button, gpointer user_data)
+{
+    (void)button;
+    AppData *data = user_data;
+    if (data->surface == NULL)
+        return;
+    RotationControls *rotation = get_rotation_controls(data);
+    SDL_Surface *surface = data->ocr_done ? rotation->pre_ocr : data->surface;
+    apply_rotated_surface(data, rotate_image_90(surface, 0));
+}
+
+void on_rotate_right(GtkWidget *button, gpointer user_data)
+{
+    (void)button;
+    AppData *data = user_data;
+    if (data->surface == NULL)
+        return;
+    RotationControls *rotation = get_rotation_controls(data);
+    SDL_Surface *surface = data->ocr_done ? rotation->pre_ocr : data->surface;
+    apply_rotated_surface(data, rotate_image_90(surface, 1));
+}
+
+void on_rotate_custom(GtkWidget *button, gpointer user_data)
+{
+    (void)button;
+    AppData *data = user_data;
+    RotationControls *rotation = get_rotation_controls(data);
+    SDL_Surface *base = rotation->corrected
+        ? rotation->corrected : rotation->source;
+    if (base == NULL)
+        return;
+
+    gtk_spin_button_update(rotation->angle_spin);
+    int angle = gtk_spin_button_get_value_as_int(rotation->angle_spin);
+    apply_rotated_surface(data, rotate_image(base, angle));
+}
+
+void on_reset_rotation(GtkWidget *button, gpointer user_data)
+{
+    AppData *data = user_data;
+    RotationControls *rotation = get_rotation_controls(data);
+    gtk_spin_button_set_value(rotation->angle_spin, 0);
+    on_rotate_custom(button, data);
+}
+
+void on_angle_insert_text(GtkEditable *editable, const gchar *text,
+                          gint length, gint *position, gpointer user_data)
+{
+    (void)user_data;
+    const gchar *current = gtk_entry_get_text(GTK_ENTRY(editable));
+    gint start = 0;
+    gint end = 0;
+    if (!gtk_editable_get_selection_bounds(editable, &start, &end))
+        start = end = *position;
+
+    GString *result = g_string_new_len(current, start);
+    g_string_append_len(result, text, length);
+    g_string_append(result, current + end);
+
+    int digits = 0;
+    gboolean valid = TRUE;
+    for (gsize i = 0; i < result->len; i++)
+    {
+        char ch = result->str[i];
+        if (ch >= '0' && ch <= '9')
+        {
+            if (++digits > 3)
+                valid = FALSE;
+        }
+        else if (ch != '-' || i != 0)
+        {
+            valid = FALSE;
+        }
+        if (!valid)
+            break;
+    }
+    if (!valid)
+        g_signal_stop_emission_by_name(editable, "insert-text");
+    g_string_free(result, TRUE);
 }
 
 void on_start_ocr(GtkWidget *button, gpointer user_data)
@@ -127,7 +276,11 @@ void on_start_ocr(GtkWidget *button, gpointer user_data)
         image_free(solved);
         if (shown != NULL && image_view_set_surface(data, shown))
         {
-            image_free(data->surface);
+            RotationControls *rotation = get_rotation_controls(data);
+            if (data->ocr_done)
+                image_free(data->surface);
+            else
+                rotation->pre_ocr = data->surface;
             data->surface = shown;
             show_status(data, "OCR and solving completed!");
             data->ocr_done = TRUE;

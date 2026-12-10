@@ -143,9 +143,46 @@ void layout_build(GtkApplication *app, AppData *data)
     gtk_box_pack_start(GTK_BOX(load_card), load_button, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(load_card),
                        make_label(
-                           "PNG, JPG or BMP · Automatically straightened",
+                           "PNG, JPG or BMP · Grayscale is automatic",
                            "small-hint"),
                        FALSE, FALSE, 0);
+
+    GtkWidget *rotate_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    add_class(rotate_card, "tool-card");
+    gtk_box_pack_start(GTK_BOX(side), rotate_card, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(rotate_card),
+                       make_label("ROTATION", "eyebrow"), FALSE, FALSE, 0);
+
+    GtkWidget *quick_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(rotate_card), quick_row, FALSE, FALSE, 0);
+    GtkWidget *left = make_button("Rotate Left", "secondary-button",
+                                  G_CALLBACK(on_rotate_left), data);
+    GtkWidget *right = make_button("Rotate Right", "secondary-button",
+                                   G_CALLBACK(on_rotate_right), data);
+    gtk_box_pack_start(GTK_BOX(quick_row), left, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(quick_row), right, TRUE, TRUE, 0);
+
+    GtkWidget *auto_rotate = make_button("Auto Rotate", "secondary-button",
+                                         G_CALLBACK(on_rotate_auto), data);
+    gtk_box_pack_start(GTK_BOX(rotate_card), auto_rotate, FALSE, FALSE, 0);
+
+    GtkWidget *angle_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_pack_start(GTK_BOX(rotate_card), angle_row, FALSE, FALSE, 0);
+    GtkWidget *angle_spin = gtk_spin_button_new_with_range(-999, 999, 1);
+    gtk_spin_button_set_numeric(GTK_SPIN_BUTTON(angle_spin), TRUE);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(angle_spin), 0);
+    gtk_entry_set_width_chars(GTK_ENTRY(angle_spin), 5);
+    g_signal_connect(angle_spin, "insert-text",
+                     G_CALLBACK(on_angle_insert_text), NULL);
+    setup_rotation_controls(data, GTK_SPIN_BUTTON(angle_spin));
+    gtk_box_pack_start(GTK_BOX(angle_row), angle_spin, TRUE, TRUE, 0);
+
+    GtkWidget *reset = make_button("0°", "secondary-button",
+                                   G_CALLBACK(on_reset_rotation), data);
+    gtk_box_pack_start(GTK_BOX(angle_row), reset, FALSE, FALSE, 0);
+    GtkWidget *custom = make_button("Custom Angle", "secondary-button",
+                                    G_CALLBACK(on_rotate_custom), data);
+    gtk_box_pack_start(GTK_BOX(rotate_card), custom, FALSE, FALSE, 0);
 
     // Start OCR
     GtkWidget *ocr_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
