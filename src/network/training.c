@@ -235,7 +235,8 @@ int main(void){
 
         double acc = evaluate(net, test_img, test_lab, n_test);
         double secs = (double)(clock() - start) / CLOCKS_PER_SEC;
-        printf("\repoch %2d/%d  loss = %.4f  test accuracy = %.2f%%  (%.0fs)\n",
+        // < 80 columns
+       printf("\repoch %2d/%d  loss = %.4f  test accuracy = %.2f%%  (%.0fs)\n",
                epoch, EPOCHS, loss_count ? loss_sum / loss_count : 0.0,
                acc * 100.0, secs);
 
