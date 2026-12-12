@@ -235,7 +235,7 @@ static int split_and_add_component(SDL_Surface *surface,
 
     for (int x = lxmin + min_letter_w; x <= lxmax - min_letter_w; x++)
     {
-        // 0, 1 ou 2 pixels noirs dans la colonne (pont entre deux lettres)
+        // 0, 1 or 2 black pixels on the column (bridge between two letters)
         if (col_counts[x - lxmin] <= 3 && (x - cur_start) >= min_letter_w)
         {
            if (!add_letter_box(surface, head_letters, cur_start,
@@ -253,6 +253,8 @@ static int split_and_add_component(SDL_Surface *surface,
     // Last letter of the block
     int ok = add_letter_box(surface, head_letters, cur_start, lxmax,
                             lymin, lymax, grid);
+
+    free(col_counts);
     return ok;
 }
 
