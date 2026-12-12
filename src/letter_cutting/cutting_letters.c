@@ -239,7 +239,7 @@ static int split_and_add_component(SDL_Surface *surface,
         if (col_counts[x - lxmin] <= 3 && (x - cur_start) >= min_letter_w)
         {
            if (!add_letter_box(surface, head_letters, cur_start,
-                                x - 1, lymin, lymax, grid)){
+                                x, lymin, lymax, grid)){
                 free(col_counts);
                 return 0;
             }
